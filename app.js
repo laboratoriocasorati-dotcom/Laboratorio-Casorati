@@ -492,7 +492,7 @@ function canEditTutorial(t) {
 /* Autocontrollo versione: se online c'e una versione piu recente di quella
    caricata (cache vecchia su iPad/telefono), svuota le cache e ricarica
    UNA volta sola (guardia in sessionStorage, niente loop). */
-const APP_VERSION = "20261230b";
+const APP_VERSION = "20261230c";
 async function checkForNewVersion() {
   if (!location.protocol.startsWith("http")) return;
   try {
@@ -588,6 +588,7 @@ async function init() {
   } else {
     await loadAll();
     state.sb.auth.onAuthStateChange(async (_ev, session) => {
+      if (_ev === "PASSWORD_RECOVERY") { setTimeout(openSetPassword, 300); }
       const newId = session?.user?.id || null;
       /* Passa la sessione dell'evento: niente getSession() in più, e loadAll
          deduplica con l'eventuale chiamata esplicita del login. */
@@ -2029,7 +2030,7 @@ function renderHeroCarousel() {
     slide.dataset.index = i;
     if (clone) { slide.dataset.clone = "1"; slide.setAttribute("aria-hidden", "true"); }
     const media = sl.kind === "placeholder"
-      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261230b" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
+      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261230c" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
       : sl.tipo === "video"
         ? (isYouTube(sl)
           ? `<img class="hero-media" src="${escapeHtml(ytThumb(sl.youtubeId))}" alt="" decoding="async" />`
@@ -3640,6 +3641,28 @@ function choiceDialog(message, choices) {
 }
 
 /* ================= Account ================= */
+function openSetPassword() {
+  const { body } = openModal("Nuova password", "blue", true);
+  body.innerHTML = `
+    <p class="muted small">Imposta la password per il tuo account.</p>
+    <label class="field"><span>Nuova password *</span>
+      <input type="password" data-newpass autocomplete="new-password" placeholder="••••••••" /></label>
+    <label class="field"><span>Ripeti password *</span>
+      <input type="password" data-newpass2 autocomplete="new-password" placeholder="••••••••" /></label>
+    <div class="row"><button type="button" class="btn btn-primary" data-savepass>Salva password</button></div>`;
+  body.querySelector("[data-savepass]").onclick = async (e) => {
+    const p1 = body.querySelector("[data-newpass]").value;
+    const p2 = body.querySelector("[data-newpass2]").value;
+    if (p1.length < 6) return toast("Password di almeno 6 caratteri.");
+    if (p1 !== p2) return toast("Le due password non coincidono.");
+    e.currentTarget.disabled = true;
+    const { error } = await state.sb.auth.updateUser({ password: p1 });
+    e.currentTarget.disabled = false;
+    if (error) return toast("Errore: " + error.message);
+    closeModal();
+    toast("Password salvata: ora puoi accedere con email e password.");
+  };
+}
 function openAuth(startMode, explainFlow) {
   if (state.demo) {
     toast("Connessione non disponibile: accesso impossibile ora. Riprova più tardi.");
@@ -3674,6 +3697,7 @@ function openAuth(startMode, explainFlow) {
     </div>
     <div class="row">
       <button type="button" class="btn btn-primary" data-submit>Accedi</button>
+      <button type="button" class="btn btn-alt" data-forgot>Password dimenticata?</button>
     </div>
     <p class="muted small" style="text-align:center;margin:.6rem 0">oppure</p>
     <div class="row">
@@ -3700,6 +3724,16 @@ function openAuth(startMode, explainFlow) {
       toast("Accesso Google non disponibile: " + error.message);
       e.currentTarget.disabled = false;
     }
+  };
+  body.querySelector("[data-forgot]").onclick = async (e) => {
+    const email = body.querySelector("[data-email]").value.trim().toLowerCase();
+    if (!email.includes("@")) return toast("Scrivi prima la tua email qui sopra.");
+    e.currentTarget.disabled = true;
+    const { error } = await state.sb.auth.resetPasswordForEmail(email,
+      { redirectTo: location.href.split("#")[0] });
+    e.currentTarget.disabled = false;
+    toast(error ? "Errore: " + error.message
+      : "Email inviata: apri il link per impostare una nuova password.");
   };
   submit.onclick = async () => {
     const email = body.querySelector("[data-email]").value.trim().toLowerCase();

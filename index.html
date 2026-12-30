@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https://epstbdafdmawckxqjkgj.supabase.co https://epstbdafdmawckxqjkgj.storage.supabase.co https://cdn.jsdelivr.net https://unpkg.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+<title>Laboratorio Casorati — Liceo Artistico "Felice Casorati", Novara</title>
+<meta name="description" content="Tutorial e opere del laboratorio di scultura del Liceo Artistico, Musicale e Coreutico Felice Casorati di Novara." />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Laboratorio Casorati" />
+<meta property="og:title" content="Laboratorio Casorati — Liceo Artistico Felice Casorati, Novara" />
+<meta property="og:description" content="Tutorial e opere del laboratorio di scultura del Liceo Artistico, Musicale e Coreutico Felice Casorati di Novara." />
+<meta property="og:url" content="https://laboratoriocasorati-dotcom.github.io/Laboratorio-Casorati/" />
+<meta property="og:image" content="https://laboratoriocasorati-dotcom.github.io/Laboratorio-Casorati/logo-casorati.svg" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Laboratorio Casorati — Liceo Artistico Felice Casorati, Novara" />
+<meta name="twitter:description" content="Tutorial e opere del laboratorio di scultura del Liceo Artistico, Musicale e Coreutico Felice Casorati di Novara." />
+<meta name="twitter:image" content="https://laboratoriocasorati-dotcom.github.io/Laboratorio-Casorati/logo-casorati.svg" />
+<link rel="preconnect" href="https://epstbdafdmawckxqjkgj.supabase.co" crossorigin />
+<link rel="dns-prefetch" href="https://epstbdafdmawckxqjkgj.supabase.co" />
+<link rel="preconnect" href="https://epstbdafdmawckxqjkgj.storage.supabase.co" crossorigin />
+<link rel="dns-prefetch" href="https://epstbdafdmawckxqjkgj.storage.supabase.co" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Space+Grotesk:wght@400;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="styles.css?v=20261230a" />
+<link rel="manifest" href="manifest.webmanifest?v=20261230a" />
+<meta name="theme-color" content="#17171c" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="Laboratorio Casorati" />
+<link rel="icon" href="icon.svg?v=20261230a" type="image/svg+xml" sizes="192x192" />
+<link rel="icon" href="logo-casorati.svg?v=20261230a" type="image/svg+xml" />
+<link rel="apple-touch-icon" sizes="180x180" href="icon.svg?v=20261230a" />
+<script>
+window.__sbReady = new Promise(function (resolve) {
+  var done = false;
+  function finish() { if (!done) { done = true; resolve(!!window.supabase); } }
+  function load(src, next) {
+    var s = document.createElement("script");
+    s.src = src; s.onload = finish; s.onerror = next || finish;
+    document.head.appendChild(s);
+  }
+  load("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js", function () {
+    load("https://unpkg.com/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js");
+  });
+  setTimeout(finish, 12000);
+});
+</script>
+</head>
+<body data-theme="chiaro">
+<div id="config-banner" class="banner banner-config hidden" role="status"></div>
+<div id="pending-banner" class="banner banner-pending hidden" role="status"></div>
+<div id="lock-banner" class="banner banner-lock hidden" role="status"></div>
+<div id="edit-banner" class="banner banner-edit no-print hidden" role="toolbar" aria-label="Barra di modifica sito"></div>
+
+<section id="exhibition-view" class="exhibition hidden" aria-label="Guida espositiva"></section>
+
+<div id="main-shell">
+  <header class="site-header no-print">
+    <div class="header-inner">
+      <div class="brand">
+        <button id="brand-home" type="button" class="brand-home" title="Torna alla Home" aria-label="Laboratorio Casorati: torna alla Home">
+        <img class="brand-logo" src="logo-casorati.svg?v=20261230a" width="49" height="34" fetchpriority="high" decoding="async" alt="" onerror="this.outerHTML='<span class=\'logo-fallback\' aria-hidden=\'true\'>FC</span>'" />
+        <span id="site-name" class="site-name">Laboratorio Casorati</span>
+        </button>
+        <nav id="main-nav" class="main-nav" aria-label="Pagine"></nav>
+      </div>
+      <div class="header-tools">
+        <span class="search-wrap">
+          <svg class="ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+          <input id="search-input" type="search" placeholder="Cerca…" aria-label="Cerca opera, tecnica, materiale" />
+        </span>
+        <button id="undo-btn" type="button" class="icon-btn undo-redo hidden" data-undo-btn title="Annulla (Ctrl+Z)" aria-label="Annulla"></button>
+        <button id="redo-btn" type="button" class="icon-btn undo-redo hidden" data-redo-btn title="Ripeti (Ctrl+Shift+Z)" aria-label="Ripeti"></button>
+        <button id="edit-btn" type="button" class="icon-btn hidden" aria-pressed="false" title="Modifica sito" aria-label="Modifica sito"></button>
+        <button id="studio-btn" type="button" class="icon-btn icon-btn-accent hidden" title="Studio" aria-label="Studio"></button>
+        <!-- Le icone secondarie stanno nel menu Altro a ogni larghezza;
+             su telefono (<=640px) app.js sposta qui dentro anche Modifica, Studio,
+             Installa app: in barra restano solo
+             ricerca, Accedi/Profilo e Altro. -->
+        <button id="more-btn" type="button" class="icon-btn hidden" aria-haspopup="true"
+          aria-expanded="false" aria-controls="more-menu" title="Altro" aria-label="Altro"></button>
+        <div id="more-menu" class="more-menu" role="menu" aria-label="Altre azioni">
+          <button id="review-btn" type="button" class="icon-btn hidden" role="menuitem" title="Revisione" aria-label="Revisione"></button>
+          <button id="users-btn" type="button" class="icon-btn hidden" role="menuitem" title="Utenti" aria-label="Utenti"></button>
+          <button id="notifications-btn" type="button" class="icon-btn hidden" role="menuitem" title="Notifiche" aria-label="Notifiche"></button>
+          <button id="install-btn" type="button" class="icon-btn install-btn hidden" role="menuitem"
+            title="Installa app: aggiungi Laboratorio Casorati alla schermata Home"
+            aria-label="Installa app sulla schermata Home"></button>
+        </div>
+        <button id="auth-btn" type="button" class="btn btn-dark btn-auth" title="Accedi / Registrati" aria-label="Accedi o registrati"></button>
+      </div>
+    </div>
+  </header>
+
+  <div id="filter-home" class="hidden" aria-hidden="true">
+        <select id="category-filter" aria-label="Categoria"></select>
+        <button id="filter-toggle" type="button" class="icon-btn" aria-expanded="false"
+          aria-controls="filter-bar" title="Filtri" aria-label="Filtri"></button>
+      <div id="filter-bar" class="filter-bar collapsed" aria-label="Filtri opere">
+      <label>Materiale <select id="filter-materiale"><option value="">Tutti</option></select></label>
+      <label>Tecnica <select id="filter-tecnica"><option value="">Tutte</option></select></label>
+      <label>Classe <select id="filter-classe"><option value="">Tutte</option></select></label>
+      <label>Anno <select id="filter-anno"><option value="">Tutti</option></select></label>
+      <label>Difficoltà <select id="filter-difficolta">
+        <option value="">Tutte</option>
+        <option value="principiante">Principiante</option>
+        <option value="intermedio">Intermedio</option>
+        <option value="avanzato">Avanzato</option>
+      </select></label>
+      <label>Ordina <select id="sort-select">
+        <option value="recenti">Più recenti</option>
+        <option value="apprezzati">Più apprezzati</option>
+        <option value="titolo">Titolo A–Z</option>
+      </select></label>
+      <select id="status-filter" class="hidden" aria-label="Stato">
+          <option value="tutti">Tutti gli stati</option>
+          <option value="approvato">Pubblicati</option>
+          <option value="attesa">In revisione</option>
+          <option value="bozza">Bozze</option>
+          <option value="rifiutato">Rifiutati</option>
+          <option value="evidenza">In evidenza</option>
+        </select>
+        <label id="mine-wrap" class="mine-wrap hidden">
+          <input id="mine-filter" type="checkbox" /> I miei
+        </label>
+        <button id="filter-reset" type="button" class="btn btn-sm btn-alt hidden" title="Azzera filtri" aria-label="Azzera filtri">Azzera</button>
+      </div>
+  </div>
+  <main id="page-canvas" class="page-canvas"></main>
+
+  <footer id="site-footer" class="site-footer no-print">
+    <span class="footer-brand">
+      <a href="https://www.liceodellearticasorati.edu.it/" target="_blank" rel="noopener"
+         title="Sito ufficiale della scuola">
+        <img class="footer-logo" src="logo-casorati.svg?v=20261230a" width="49" height="34" alt="Liceo Artistico Felice Casorati" loading="lazy" onerror="this.outerHTML='<span class=\'logo-fallback\' role=\'img\' aria-label=\'Liceo Artistico Felice Casorati\'>FC</span>'" />
+      </a>
+      <p id="footer-text"></p>
+    </span>
+    <nav id="footer-links" class="footer-links" aria-label="Collegamenti piè di pagina"></nav>
+  </footer>
+</div>
+
+<div id="drawer-backdrop" class="backdrop hidden"></div>
+<aside id="detail-drawer" class="drawer hidden" role="dialog" aria-modal="true" aria-label="Dettaglio tutorial"></aside>
+
+<div id="quick-bar" class="quick-bar no-print hidden" role="toolbar" aria-label="Editor rapido elemento"></div>
+
+<aside id="layers-panel" class="editor-panel no-print hidden" aria-label="Pannello di modifica">
+  <div class="panel-resize" data-panel-resize role="separator" aria-orientation="vertical"
+       aria-label="Trascina per ridimensionare il pannello" title="Trascina per ridimensionare"></div>
+  <div class="panel-head">
+    <strong data-layers-title>Modifica</strong>
+    <span class="row">
+      <button type="button" class="icon-btn icon-btn-sm" id="panel-side" title="Sposta pannello a sinistra / destra" aria-label="Sposta pannello a sinistra o destra"></button>
+      <button type="button" class="icon-btn icon-btn-sm" id="layers-collapse" title="Comprimi / espandi" aria-label="Comprimi o espandi pannello"></button>
+      <button type="button" class="icon-btn icon-btn-sm" id="layers-close" title="Chiudi" aria-label="Chiudi pannello"></button>
+    </span>
+  </div>
+  <div class="panel-undo-row">
+    <button type="button" class="btn btn-alt undo-redo-btn" data-undo-btn title="Annulla ultima modifica (Ctrl+Z)" aria-label="Annulla"></button>
+    <button type="button" class="btn btn-alt undo-redo-btn" data-redo-btn title="Ripeti modifica annullata (Ctrl+Shift+Z)" aria-label="Ripeti"></button>
+  </div>
+  <div class="panel-body">
+    <section class="panel-section" aria-label="Aggiungi elemento">
+      <h4 class="panel-section-title">Aggiungi</h4>
+      <div class="add-grid" data-add-blocks></div>
+      <p class="panel-note hidden" data-add-note>Solo il super amministratore aggiunge nuovi elementi.</p>
+    </section>
+    <section class="panel-section" aria-label="Elemento selezionato">
+      <h4 class="panel-section-title">Elemento</h4>
+      <div data-selection></div>
+    </section>
+    <section class="panel-section" aria-label="Livelli">
+      <h4 class="panel-section-title">Livelli</h4>
+      <div class="layers-list" data-layers-list></div>
+    </section>
+  </div>
+</aside>
+
+<div id="drop-overlay" class="drop-overlay no-print hidden" aria-hidden="true">
+  <div class="drop-overlay-box">Rilascia foto / video<br />
+  <span>sul blocco evidenziato, oppure in fondo alla pagina</span></div>
+</div>
+<div id="upload-progress" class="upload-progress no-print hidden" role="status" aria-label="Anteprime caricamenti">
+  <div class="upload-tray-head"><strong>Caricamenti</strong>
+    <button type="button" class="btn btn-sm btn-alt hidden" data-up-clear>Chiudi completati</button></div>
+  <div class="upload-tray-list" data-up-list></div>
+</div>
+
+<nav id="bottom-nav" class="bottom-nav no-print" aria-label="Navigazione principale">
+  <button type="button" data-bottom-tab="home" class="active"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 11 8-7 8 7"/><path d="M6 9.5V20h12V9.5"/></svg><span class="ic-label">Home</span></button>
+  <button type="button" data-bottom-tab="tutorial"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg><span class="ic-label">Tutorial</span></button>
+  <button type="button" data-bottom-tab="preferiti"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5h12V21l-6-4-6 4Z"/></svg><span class="ic-label">Salvati</span></button>
+  <button type="button" data-bottom-tab="notifiche"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 3h-15Z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/></svg><span class="ic-label">Avvisi</span>
+    <span id="bottom-notifications-count" class="badge hidden">0</span></button>
+  <button type="button" data-bottom-tab="profilo"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.8-3.8 3.8-5.5 7.5-5.5s6.7 1.7 7.5 5.5"/></svg><span class="ic-label">Profilo</span></button>
+</nav>
+
+<div id="modal-root"></div>
+<div id="lightbox" class="lightbox hidden" role="dialog" aria-modal="true" aria-label="Immagine ingrandita">
+  <div class="lightbox-bar">
+    <span id="lightbox-counter" class="lb-counter"></span>
+    <span>
+      <button type="button" class="btn btn-dark lb-zoom" data-zoom="1">1×</button>
+      <button type="button" class="btn btn-dark lb-zoom" data-zoom="2">2×</button>
+      <button type="button" class="btn btn-dark lb-zoom" data-zoom="4">4×</button>
+      <button id="lightbox-download" type="button" class="btn btn-dark btn-labeled" title="Scarica foto" aria-label="Scarica foto"><span aria-hidden="true">↓</span><span class="ic-label">Scarica</span></button>
+      <button id="lightbox-close" type="button" class="btn btn-primary btn-labeled" aria-label="Chiudi"><span aria-hidden="true">✕</span><span class="ic-label">Chiudi</span></button>
+    </span>
+  </div>
+  <div id="lightbox-viewport" class="lightbox-viewport"><img id="lightbox-img" alt="" draggable="false" /></div>
+  <button id="lightbox-prev" type="button" class="lb-nav lb-prev hidden" aria-label="Immagine precedente"><span aria-hidden="true">‹</span><span class="ic-label">Prima</span></button>
+  <button id="lightbox-next" type="button" class="lb-nav lb-next hidden" aria-label="Immagine successiva"><span aria-hidden="true">›</span><span class="ic-label">Dopo</span></button>
+</div>
+<div id="toast-stack" class="toast-stack no-print" aria-live="polite"></div>
+<div id="reading-progress" class="reading-progress no-print" aria-hidden="true"><span></span></div>
+<button id="new-tutorial-btn" type="button" class="fab no-print"
+  title="Nuovo tutorial" aria-label="Nuovo tutorial"></button>
+<button id="back-to-top" type="button" class="back-to-top no-print hidden" aria-label="Torna su" title="Torna su"></button>
+<section id="print-area" class="print-area" aria-hidden="true"></section>
+
+<script defer src="app.js?v=20261230a"></script>
+</body>
+</html>

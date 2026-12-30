@@ -315,21 +315,71 @@ function youtubeIdOf(m) {
 const isYouTube = (m) => Boolean(youtubeIdOf(m));
 const ytThumb = (id) => "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg";
 const ytEmbed = (id) => "https://www.youtube-nocookie.com/embed/" + id +
-  "?rel=0&modestbranding=1&playsinline=1&iv_load_policy=3";
+  "?rel=0&playsinline=1&iv_load_policy=3&enablejsapi=1&origin=" +
+  encodeURIComponent(location.origin);
 /* Player integrato: prima solo copertina + pulsante play (niente
    iframe, niente canale visibile); al tocco parte il video nel sito.
    Lo shield superiore blocca i tocchi su titolo/canale; i controlli
    sotto (incluso schermo intero) restano liberi. */
 const ytIframeHtml = (id) =>
-  `<iframe src="${escapeHtml(ytEmbed(id) + "&autoplay=1")}" class="yt-embed" title="Video" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe><span class="yt-shield yt-shield-top"></span>`;
+  `<iframe src="${escapeHtml(ytEmbed(id) + "&autoplay=1")}" class="yt-embed" title="Video" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe><span class="yt-shield yt-shield-top" style="background-image:url('${escapeHtml(ytThumb(id))}')"></span>`;
 const ytPlayer = (id, cls, extra) => extra
-  ? `<span class="yt-wrap ${cls || ""}">${ytIframeHtml(id)}</span>`
-  : `<span class="yt-wrap ${cls || ""}"><button type="button" class="yt-facade" data-yt-play="${escapeHtml(id)}" aria-label="Riproduci video"><img src="${escapeHtml(ytThumb(id))}" alt="" loading="lazy" decoding="async" /><span class="yt-play" aria-hidden="true"></span></button></span>`;
+  ? `<span class="yt-wrap ${cls || ""}" data-yt-id="${escapeHtml(id)}">${ytIframeHtml(id)}</span>`
+  : `<span class="yt-wrap ${cls || ""}" data-yt-id="${escapeHtml(id)}">${ytFacadeHtml(id)}</span>`;
+function ytFacadeHtml(id) { return
+  `<button type="button" class="yt-facade" data-yt-play="${escapeHtml(id)}" aria-label="Riproduci video"><img src="${escapeHtml(ytThumb(id))}" alt="" loading="lazy" decoding="async" /><span class="yt-play" aria-hidden="true"></span></button>`; }
+function ytActivate(wrap, id) {
+  wrap.dataset.ytId = id;
+  wrap.innerHTML = ytIframeHtml(id);
+  const frame = wrap.querySelector("iframe");
+  frame?.addEventListener("load", () => {
+    /* Handshake IFrame API via postMessage (niente script extra):
+       senza, il player non manda onStateChange. */
+    try {
+      frame.contentWindow.postMessage(JSON.stringify(
+        { event: "listening", id }), "https://www.youtube-nocookie.com");
+      frame.contentWindow.postMessage(JSON.stringify(
+        { event: "command", func: "addEventListener",
+          args: ["onStateChange"] }), "https://www.youtube-nocookie.com");
+    } catch (_) {}
+  });
+}
+/* Anche gli iframe gia' in pagina (hero autoplay) devono fare
+   l'handshake, altrimenti niente evento di fine video. */
+document.addEventListener("load", (e) => {
+  const f = e.target;
+  if (!(f instanceof HTMLIFrameElement) || !f.closest(".yt-wrap")) return;
+  try {
+    f.contentWindow.postMessage(JSON.stringify({ event: "listening" }),
+      "https://www.youtube-nocookie.com");
+    f.contentWindow.postMessage(JSON.stringify(
+      { event: "command", func: "addEventListener",
+        args: ["onStateChange"] }), "https://www.youtube-nocookie.com");
+  } catch (_) {}
+}, true);
 document.addEventListener("click", (e) => {
   const btn = e.target.closest?.("[data-yt-play]");
   if (!btn) return;
   const wrap = btn.closest(".yt-wrap");
-  if (wrap) wrap.innerHTML = ytIframeHtml(btn.dataset.ytPlay);
+  if (wrap) ytActivate(wrap, btn.dataset.ytPlay);
+});
+/* Fine video: torna la copertina, cosi' niente schermata finale con
+   suggerimenti/canale. Pausa: resta il player, lo shield superiore
+   copre titolo e canale. */
+window.addEventListener("message", (e) => {
+  if (e.origin !== "https://www.youtube-nocookie.com" &&
+      e.origin !== "https://www.youtube.com") return;
+  let data; try { data = typeof e.data === "string" ? JSON.parse(e.data) : e.data; }
+  catch (_) { return; }
+  if (!data || data.event !== "onStateChange") return;
+  const state_ = data.info ?? data.state;
+  if (state_ !== 0) return; /* 0 = ended */
+  document.querySelectorAll(".yt-wrap iframe").forEach((f) => {
+    if (f.contentWindow !== e.source) return;
+    const wrap = f.closest(".yt-wrap");
+    const id = wrap?.dataset.ytId;
+    if (wrap && id) wrap.innerHTML = ytFacadeHtml(id);
+  });
 });
 function normalizeMedia(m) {
   if (!m) return { tipo: "image", src: "" };
@@ -508,7 +558,7 @@ function canEditTutorial(t) {
 /* Autocontrollo versione: se online c'e una versione piu recente di quella
    caricata (cache vecchia su iPad/telefono), svuota le cache e ricarica
    UNA volta sola (guardia in sessionStorage, niente loop). */
-const APP_VERSION = "20261231e";
+const APP_VERSION = "20261231f";
 /* Niente reload automatico mentre si carica un file o un editor è
    aperto: si perderebbe tutto. Aggiornamento in attesa, applicato
    appena torna la calma. */
@@ -667,7 +717,31 @@ async function init() {
       if (typeof invalidateAuthToken === "function") invalidateAuthToken();
       if (_ev === "PASSWORD_RECOVERY") showRecovery();
       const newId = session?.user?.id || null;
-      if (newId !== (state.user?.id || null)) { await loadAll(session); renderAll(); }
+      /* Mai await di chiamate Supabase dentro il callback auth:
+         nelle versioni vecchie il callback gira sotto lock e si
+         blocca da solo. Rimanda fuori dal callback. */
+      if (newId !== (state.user?.id || null))
+        setTimeout(() => { loadAll(session).then(renderAll); }, 0);
+    });
+    /* Altra scheda che rinnova il token: aggiorna anche il backup,
+       altrimenti resta indietro di una rotazione e diventa tossico. */
+    window.addEventListener("storage", (e) => {
+      if (!/^sb-.*-auth-token$/.test(e.key || "")) return;
+      try {
+        const s = JSON.parse(e.newValue || "null");
+        if (s?.refresh_token) safeSet("lc-session-backup", JSON.stringify({
+          access_token: s.access_token, refresh_token: s.refresh_token }));
+        else if (!e.newValue) localStorage.removeItem("lc-session-backup");
+      } catch (_) {}
+    });
+    /* Rientro in primo piano (iPad/PWA): i timer di refresh in
+       background vengono strozzati; se risultiamo ospiti ma una
+       sessione salvata esiste, riprova una volta. */
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState !== "visible" || state.user) return;
+      const has = Object.keys(localStorage)
+        .some((k) => /^sb-.*-auth-token$/.test(k));
+      if (has) loadAll().then(renderAll);
     });
     await loadAll();
     if (recoveryLink && state.user) showRecovery();
@@ -768,9 +842,23 @@ async function doLoadAll(sessionHint) {
     let session = sessionHint !== undefined ? sessionHint
       : (await state.sb.auth.getSession()).data.session;
     if (!session && sessionHint === undefined) {
+      /* getSession puo' tornare vuoto in modo transitorio su Safari
+         (lock/refresh appesi): un secondo tentativo dopo una pausa
+         spesso basta, senza toccare i token. */
+      await new Promise((r) => setTimeout(r, 800));
+      session = (await state.sb.auth.getSession()).data.session;
+    }
+    if (!session && sessionHint === undefined) {
       try {
+        /* Ripristina dal backup SOLO se la chiave principale e'
+           sparita. Se esiste ma il refresh e' fallito, il backup
+           contiene lo stesso refresh_token (o uno piu' vecchio gia'
+           ruotato): rigiocarlo puo' far revocare tutta la sessione
+           per rilevamento riuso. */
+        const mainKey = Object.keys(localStorage)
+          .find((k) => /^sb-.*-auth-token$/.test(k));
         const bak = JSON.parse(localStorage.getItem("lc-session-backup") || "null");
-        if (bak?.refresh_token) {
+        if (!mainKey && bak?.refresh_token) {
           const r = await state.sb.auth.setSession(bak);
           session = r.data?.session || null;
           if (!session) localStorage.removeItem("lc-session-backup");
@@ -2117,7 +2205,7 @@ function renderHeroCarousel() {
     slide.dataset.index = i;
     if (clone) { slide.dataset.clone = "1"; slide.setAttribute("aria-hidden", "true"); }
     const media = sl.kind === "placeholder"
-      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261231e" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
+      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261231f" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
       : sl.tipo === "video"
         ? (isYouTube(sl)
           ? `<img class="hero-media" src="${escapeHtml(ytThumb(sl.youtubeId))}" alt="" decoding="async" />`

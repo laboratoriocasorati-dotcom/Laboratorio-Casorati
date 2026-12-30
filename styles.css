@@ -1403,7 +1403,13 @@ body.presentation-open{overflow:hidden}
   transform:translate(-50%,-50%);border-style:solid;
   border-width:11px 0 11px 18px;border-color:transparent transparent transparent #fff}
 .yt-shield{position:absolute;z-index:2}
-.yt-shield-top{top:0;left:0;right:0;height:44px}
+/* Copre titolo/canale con la copertina del video stesso: sembra
+   parte dell'immagine. Sfumatura in basso per nascondere il
+   disallineamento tra copertina e fotogramma reale. */
+.yt-shield-top{top:0;left:0;right:0;height:56px;background-color:#000;
+  background-size:cover;background-position:center top;
+  -webkit-mask-image:linear-gradient(#000 68%,transparent);
+  mask-image:linear-gradient(#000 68%,transparent)}
 /* Altezza massima: la larghezza si stringe per restare 16/9 */
 .yt-wrap.detail-stage-item{max-height:70dvh;width:min(100%,calc(70dvh*16/9));margin-inline:auto}
 .yt-wrap.presentation-item{max-height:52dvh;width:min(92vw,980px,calc(52dvh*16/9))}

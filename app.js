@@ -314,7 +314,12 @@ function youtubeIdOf(m) {
 }
 const isYouTube = (m) => Boolean(youtubeIdOf(m));
 const ytThumb = (id) => "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg";
-const ytEmbed = (id) => "https://www.youtube-nocookie.com/embed/" + id + "?rel=0";
+const ytEmbed = (id) => "https://www.youtube-nocookie.com/embed/" + id +
+  "?rel=0&modestbranding=1&playsinline=1&iv_load_policy=3";
+/* Player integrato: gli overlay coprono titolo/canale/logo così il
+   video resta nel sito e non si vede l'account. */
+const ytPlayer = (id, cls, extra) =>
+  `<span class="yt-wrap ${cls || ""}"><iframe src="${escapeHtml(ytEmbed(id) + (extra || ""))}" class="yt-embed" title="Video" loading="lazy" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe><span class="yt-shield yt-shield-top"></span><span class="yt-shield yt-shield-logo"></span></span>`;
 function normalizeMedia(m) {
   if (!m) return { tipo: "image", src: "" };
   if (typeof m === "string") m = { src: m };
@@ -492,7 +497,7 @@ function canEditTutorial(t) {
 /* Autocontrollo versione: se online c'e una versione piu recente di quella
    caricata (cache vecchia su iPad/telefono), svuota le cache e ricarica
    UNA volta sola (guardia in sessionStorage, niente loop). */
-const APP_VERSION = "20261231c";
+const APP_VERSION = "20261231d";
 async function checkForNewVersion() {
   if (!location.protocol.startsWith("http")) return;
   try {
@@ -1774,7 +1779,7 @@ function mediaHtml(media, alt, cls, eager, full) {
   if (!media.src) return "";
   if (media.tipo === "video") {
     if (isYouTube(media)) {
-      return `<iframe src="${escapeHtml(ytEmbed(media.youtubeId))}" class="${cls || ""} yt-embed" title="${escapeHtml(alt || "Video")}" loading="${eager ? "eager" : "lazy"}" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+      return ytPlayer(media.youtubeId, cls);
     }
     return `<video src="${escapeHtml(safeUrl(media.src))}" class="${cls || ""}" controls preload="${eager ? "auto" : "metadata"}" playsinline></video>`;
   }
@@ -2057,7 +2062,7 @@ function renderHeroCarousel() {
     slide.dataset.index = i;
     if (clone) { slide.dataset.clone = "1"; slide.setAttribute("aria-hidden", "true"); }
     const media = sl.kind === "placeholder"
-      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261231c" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
+      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261231d" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
       : sl.tipo === "video"
         ? (isYouTube(sl)
           ? `<img class="hero-media" src="${escapeHtml(ytThumb(sl.youtubeId))}" alt="" decoding="async" />`
@@ -2184,7 +2189,7 @@ function renderHeroCarousel() {
     else if (sl.tipo === "video") {
       const { body } = openModal(sl.titolo || "Video");
       body.innerHTML = (isYouTube(sl)
-        ? `<iframe class="hero-video-player yt-embed" src="${escapeHtml(ytEmbed(sl.youtubeId) + "&autoplay=1")}" title="Video" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`
+        ? ytPlayer(sl.youtubeId, "hero-video-player", "&autoplay=1")
         : `<video class="hero-video-player" src="${escapeHtml(safeUrl(sl.src))}"
         controls autoplay playsinline preload="metadata"></video>`) +
         `${sl.testo ? `<p>${escapeHtml(sl.testo)}</p>` : ""}`;
@@ -5347,7 +5352,7 @@ async function ytFunction(body) {
 }
 async function uploadVideoYouTube(file, onProgress, preview) {
   preview?.setMeta("Video " + formatFileSize(file.size) +
-    " · originale, qualità intatta · va su YouTube (non elencato)");
+    " · originale, qualità intatta");
   const track = speedTracker(onProgress, file.size);
   let session = ytSessionCache.get(file) || "";
   let offset = 0;
@@ -5372,7 +5377,7 @@ async function uploadVideoYouTube(file, onProgress, preview) {
     }
   }
   if (!session) {
-    onProgress?.(0, "Caricamento", "Preparazione su YouTube…");
+    onProgress?.(0, "Caricamento", "Preparazione…");
     const title = file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim()
       || "Video Laboratorio Casorati";
     const data = await ytFunction({ action: "init", title,
@@ -5408,9 +5413,9 @@ async function uploadVideoYouTube(file, onProgress, preview) {
       }
       if (res.status === 404 || res.status === 410) {
         ytSessionCache.delete(file);
-        throw new Error("Sessione YouTube scaduta: tocca Riprova per ricominciare.");
+        throw new Error("Sessione scaduta: tocca Riprova per ricominciare.");
       }
-      throw new Error("YouTube ha rifiutato un pezzo del video (" + res.status + ").");
+      throw new Error("Il server ha rifiutato un pezzo del video (" + res.status + ").");
     } catch (e) {
       if (preview?.cancelled || e.message === "Caricamento annullato.") throw e;
       if (++failures > 5) throw e;
@@ -5423,22 +5428,22 @@ async function uploadVideoYouTube(file, onProgress, preview) {
       } catch (_) { /* riprova il pezzo */ }
     }
   }
-  throw new Error("Caricamento YouTube non completato: tocca Riprova.");
+  throw new Error("Caricamento non completato: tocca Riprova.");
 }
 async function finishYouTube(file, res, onProgress, preview) {
   ytSessionCache.delete(file);
   let id = "";
   try { id = JSON.parse(res.responseText || "{}").id || ""; } catch (_) {}
-  if (!id) throw new Error("Video inviato ma YouTube non ha dato l'ID: controlla il canale.");
+  if (!id) throw new Error("Video inviato ma senza conferma: riprova.");
   /* Breve attesa elaborazione: se è ancora in corso il media si salva
      comunque, il player parte appena YouTube finisce. */
-  onProgress?.(100, "Elaborazione su YouTube…");
+  onProgress?.(100, "Elaborazione…");
   for (let i = 0; i < 2 && !preview?.cancelled; i++) {
     try {
       const st = await ytFunction({ action: "status", videoId: id });
       if (st.processingStatus === "succeeded" || st.uploadStatus === "processed") break;
       if (st.processingStatus === "failed") {
-        throw new Error("YouTube non è riuscito a elaborare questo video: riprova con un altro formato.");
+        throw new Error("Non è stato possibile elaborare questo video: riprova con un altro formato.");
       }
     } catch (e) {
       if (/elaborare/.test(e.message)) throw e;
@@ -5952,9 +5957,7 @@ function openTutorialEditor(id, restoredContent) {
         </div>
       </div>
     </details>
-    <p class="muted small checklist-hint">${icon("check")} Per inviare in revisione servono:
-      <strong>foto di copertina</strong> · <strong>almeno 2 fasi</strong> ·
-      <strong>materiali</strong> (in Altre opzioni). La bozza si salva sempre.</p>
+    <p class="muted small checklist-hint">${icon("check")} Serve solo il <strong>titolo</strong>: tutto il resto è facoltativo.</p>
     <p class="muted small" data-autosave-note>Bozza automatica <strong>solo su questo dispositivo</strong> (non è un backup cloud: altro dispositivo o cache svuotata = bozza persa). Max 50 MB per file; consigliato sotto 15 MB per non riempire lo spazio gratuito.</p>`;
   const foot = document.createElement("div");
   foot.className = "modal-foot";
@@ -6275,7 +6278,7 @@ function openTutorialEditor(id, restoredContent) {
               <span class="step-media-cell">
                 ${m.tipo === "video"
                   ? (isYouTube(m)
-                    ? `<img class="thumb thumb-video" src="${escapeHtml(m.thumb)}" alt="" loading="lazy" title="Video YouTube" />`
+                    ? `<img class="thumb thumb-video" src="${escapeHtml(m.thumb)}" alt="" loading="lazy" title="Video" />`
                     : `<video class="thumb thumb-video" src="${escapeHtml(safeUrl(m.src))}" controls preload="metadata" muted playsinline title="Anteprima video"></video>`)
                   : `<img class="thumb" src="${escapeHtml(safeUrl(thumbSrc(m)))}"${corsAttr(thumbSrc(m))}${thumbFallback(m)} alt="" loading="lazy" decoding="async" fetchpriority="low" />`}
                 <small class="media-caption">${icon(m.tipo === "video" ? "video" : "image")} ${k + 1}${m.nome ? " · " + escapeHtml(m.nome) : ""}</small>
@@ -6290,7 +6293,7 @@ function openTutorialEditor(id, restoredContent) {
             <button type="button" class="btn btn-sm btn-yellow" data-step-media
               title="Aggiungi più foto e video a questa fase (selezione multipla)">${icon("gallery")}<span>Foto/Video</span></button>
             <button type="button" class="btn btn-sm btn-alt" data-step-youtube
-              title="Aggiungi un video già su YouTube incollando il link">${icon("video")}<span>Da YouTube</span></button>
+              title="Aggiungi un video da link">${icon("video")}<span>Da link</span></button>
           </span>
         </div>`;
       row.querySelector("[data-step-text]").oninput = (e) => step.testo = e.target.value;
@@ -6323,13 +6326,13 @@ function openTutorialEditor(id, restoredContent) {
       };
       row.querySelector("[data-step-media]").onclick = up;
       row.querySelector("[data-step-youtube]").onclick = () => {
-        const link = prompt("Incolla il link del video YouTube:");
+        const link = prompt("Incolla il link del video:");
         if (!link) return;
         const m = link.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/|live\/))([A-Za-z0-9_-]{11})/)
           || link.trim().match(/^([A-Za-z0-9_-]{11})$/);
-        if (!m) return toast("Link YouTube non riconosciuto.");
+        if (!m) return toast("Link non riconosciuto.");
         addMedias([{ tipo: "video", provider: "youtube", youtubeId: m[1],
-          nome: "Video YouTube", src: ytEmbed(m[1]), thumb: ytThumb(m[1]) }]);
+          nome: "Video", src: ytEmbed(m[1]), thumb: ytThumb(m[1]) }]);
       };
       /* Ordinamento/eliminazione dei singoli media nella fase. */
       row.querySelectorAll("[data-media-del]").forEach((btn) => {
@@ -6394,23 +6397,6 @@ function openTutorialEditor(id, restoredContent) {
       .map((s) => ({ testo: s.testo, media: normalizeMediaList(s.media) }))
       .filter((s) => s.testo.trim() || s.media.length);
     if (!c.passi.length) c.passi = [{ testo: "", media: [] }];
-    /* Porta di qualità per l'invio in revisione (la bozza resta libera):
-       copertina foto + almeno 2 fasi con contenuto + materiali. */
-    if (stato === "attesa") {
-      const missing = [];
-      const cov = normalizeMedia(c.copertina);
-      if (!cov.src || cov.tipo !== "image") missing.push("foto di copertina");
-      const realSteps = c.passi.filter((s) => s.testo.trim() || s.media.length);
-      if (realSteps.length < 2) missing.push("almeno 2 fasi (ora " + realSteps.length + ")");
-      if (!asList(c.materiali).length) missing.push("materiali (in Altre opzioni)");
-      if (missing.length) {
-        if (missing.some((x) => x.startsWith("materiali")))
-          body.querySelector(".more-options")?.setAttribute("open", "");
-        toast("Per inviare in revisione manca: " + missing.join(", ") + ". Puoi salvare come bozza.");
-        renderSteps();
-        return null;
-      }
-    }
     let res;
     if (draftTutorial.id) {
       res = await state.sb.from("tutorials")
@@ -7541,7 +7527,7 @@ function renderCarouselAdmin(body, cfg) {
       row.innerHTML = `
         ${item.tipo === "video"
           ? (isYouTube(item)
-            ? `<img class="carousel-admin-thumb" src="${escapeHtml(thumbSrc(normalizeMedia(item)))}" alt="" loading="lazy" title="Video YouTube" />`
+            ? `<img class="carousel-admin-thumb" src="${escapeHtml(thumbSrc(normalizeMedia(item)))}" alt="" loading="lazy" title="Video" />`
             : `<video class="carousel-admin-thumb" src="${escapeHtml(safeUrl(item.src))}" controls muted preload="metadata" playsinline title="Anteprima video"></video>`)
           : `<img class="carousel-admin-thumb" src="${escapeHtml(safeUrl(thumbSrc(item)))}"${corsAttr(thumbSrc(item))}${thumbFallback(item)} alt="" loading="lazy" decoding="async" fetchpriority="low" />`}
         <span class="carousel-admin-fields">

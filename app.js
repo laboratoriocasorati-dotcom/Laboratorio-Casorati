@@ -492,7 +492,7 @@ function canEditTutorial(t) {
 /* Autocontrollo versione: se online c'e una versione piu recente di quella
    caricata (cache vecchia su iPad/telefono), svuota le cache e ricarica
    UNA volta sola (guardia in sessionStorage, niente loop). */
-const APP_VERSION = "20261231b";
+const APP_VERSION = "20261231c";
 async function checkForNewVersion() {
   if (!location.protocol.startsWith("http")) return;
   try {
@@ -2057,7 +2057,7 @@ function renderHeroCarousel() {
     slide.dataset.index = i;
     if (clone) { slide.dataset.clone = "1"; slide.setAttribute("aria-hidden", "true"); }
     const media = sl.kind === "placeholder"
-      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261231b" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
+      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261231c" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
       : sl.tipo === "video"
         ? (isYouTube(sl)
           ? `<img class="hero-media" src="${escapeHtml(ytThumb(sl.youtubeId))}" alt="" decoding="async" />`
@@ -6289,6 +6289,8 @@ function openTutorialEditor(id, restoredContent) {
           <span class="row">
             <button type="button" class="btn btn-sm btn-yellow" data-step-media
               title="Aggiungi più foto e video a questa fase (selezione multipla)">${icon("gallery")}<span>Foto/Video</span></button>
+            <button type="button" class="btn btn-sm btn-alt" data-step-youtube
+              title="Aggiungi un video già su YouTube incollando il link">${icon("video")}<span>Da YouTube</span></button>
           </span>
         </div>`;
       row.querySelector("[data-step-text]").oninput = (e) => step.testo = e.target.value;
@@ -6320,6 +6322,15 @@ function openTutorialEditor(id, restoredContent) {
         catch (e) { toast("Errore: " + e.message); }
       };
       row.querySelector("[data-step-media]").onclick = up;
+      row.querySelector("[data-step-youtube]").onclick = () => {
+        const link = prompt("Incolla il link del video YouTube:");
+        if (!link) return;
+        const m = link.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/|live\/))([A-Za-z0-9_-]{11})/)
+          || link.trim().match(/^([A-Za-z0-9_-]{11})$/);
+        if (!m) return toast("Link YouTube non riconosciuto.");
+        addMedias([{ tipo: "video", provider: "youtube", youtubeId: m[1],
+          nome: "Video YouTube", src: ytEmbed(m[1]), thumb: ytThumb(m[1]) }]);
+      };
       /* Ordinamento/eliminazione dei singoli media nella fase. */
       row.querySelectorAll("[data-media-del]").forEach((btn) => {
         btn.onclick = () => {

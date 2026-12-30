@@ -4,19 +4,19 @@
   "display": "standalone",
   "icons": [
     {
-      "src": "icon.svg?v=20261230a",
+      "src": "icon.svg?v=20261230b",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
     },
     {
-      "src": "icon.svg?v=20261230a",
+      "src": "icon.svg?v=20261230b",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "maskable"
     },
     {
-      "src": "logo-casorati.svg?v=20261230a",
+      "src": "logo-casorati.svg?v=20261230b",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"

@@ -710,3 +710,58 @@ end $$;
 drop trigger if exists t_registra_sito on public.site_config;
 create trigger t_registra_sito after insert or update on public.site_config
   for each row execute function public.registra_scrittura_sito();
+
+-- ============================================================
+-- 13. YouTube: token del canale (2026-12-30, idempotente)
+-- I video nuovi vanno sul canale YouTube della scuola (non
+-- elencati, incorporati nel sito): niente egress video da
+-- Supabase. Queste tabelle le legge/scrive SOLO la service_role
+-- delle Edge Functions youtube-auth / youtube-upload: RLS
+-- attiva e nessuna policy per anon/authenticated.
+-- ============================================================
+create table if not exists public.youtube_auth (
+  id int primary key check (id = 1),
+  refresh_token text not null,
+  channel_id text,
+  aggiornato timestamptz not null default now()
+);
+create table if not exists public.youtube_oauth_state (
+  state_hash text primary key,
+  scade timestamptz not null
+);
+alter table public.youtube_auth enable row level security;
+alter table public.youtube_oauth_state enable row level security;
+revoke all on public.youtube_auth from anon, authenticated;
+revoke all on public.youtube_oauth_state from anon, authenticated;
+
+-- ============================================================
+-- 14. Accesso con Google (2026-12-30, idempotente)
+-- Stesso flusso di approvazione dell'email: il trigger crea il
+-- profilo non approvato (super solo per l'email del laboratorio).
+-- Google mette il nome in raw_user_meta_data 'name'/'full_name'.
+-- Da abilitare a mano: Supabase Auth -> Providers -> Google
+-- (Client ID/Secret) e redirect URI in Google Cloud:
+-- https://epstbdafdmawckxqjkgj.supabase.co/auth/v1/callback
+-- ============================================================
+create or replace function public.nuovo_utente()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare is_super boolean := lower(coalesce(new.email,'')) = 'laboratoriocasorati@gmail.com';
+begin
+  insert into public.profiles(id, email, nome, ruolo, approvato)
+  values (
+    new.id,
+    new.email,
+    coalesce(new.raw_user_meta_data ->> 'nome',
+             new.raw_user_meta_data ->> 'full_name',
+             new.raw_user_meta_data ->> 'name', ''),
+    case when is_super then 'super' else 'utente' end,
+    is_super
+  )
+  on conflict (id) do update set
+    email = excluded.email,
+    nome = case when public.profiles.nome = '' then excluded.nome
+                else public.profiles.nome end,
+    ruolo = case when is_super then 'super' else public.profiles.ruolo end,
+    approvato = case when is_super then true else public.profiles.approvato end;
+  return new;
+end $$;

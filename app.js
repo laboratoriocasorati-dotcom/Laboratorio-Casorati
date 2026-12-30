@@ -5,6 +5,9 @@
 const SUPABASE_URL = "https://epstbdafdmawckxqjkgj.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVwc3RiZGFmZG1hd2NreHFqa2dqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg2NDY0OTksImV4cCI6MjExNDIyMjQ5OX0.OM7jYgIiVfsilAFaTn3dVL1IWl59XbLfxynywZerNI8";
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+/* Video nuovi su YouTube (canale scuola, non elencati): niente egress
+   da Supabase. false = vecchio percorso Storage (solo per rollback). */
+const YOUTUBE_UPLOAD_ENABLED = true;
 const SITE_NAME = "Laboratorio Casorati";
 /* Nome precedente: resta solo per migrare le configurazioni già salvate
    (pubblico/bozza/cache locale/import), che altrimenti lo mostrerebbero. */
@@ -301,15 +304,36 @@ function tutorialMeta(c) {
 
 /* Media tutorial: tollera strutture vecchie/alternative (stringa URL,
    {url}, cover/steps) e normalizza sempre in {tipo,src}. */
+function youtubeIdOf(m) {
+  if (!m || typeof m !== "object") return "";
+  const direct = String(m.youtubeId || (m.type === "youtube" ? m.id : "") || "");
+  if (/^[\w-]{6,20}$/.test(direct)) return direct;
+  const hit = String(m.src || "").match(
+    /youtube(?:-nocookie)?\.com\/embed\/([\w-]{6,20})/);
+  return hit ? hit[1] : "";
+}
+const isYouTube = (m) => Boolean(youtubeIdOf(m));
+const ytThumb = (id) => "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg";
+const ytEmbed = (id) => "https://www.youtube-nocookie.com/embed/" + id + "?rel=0";
 function normalizeMedia(m) {
   if (!m) return { tipo: "image", src: "" };
   if (typeof m === "string") m = { src: m };
+  const yt = youtubeIdOf(m);
+  if (yt) return { ...m, tipo: "video", provider: "youtube", youtubeId: yt,
+    src: ytEmbed(yt), thumb: String(m.thumb || "") || ytThumb(yt) };
   const src = String(m.src || m.url || m.href || m.path || "").trim();
   const rawTipo = String(m.tipo || m.type || "").toLowerCase();
   const tipo = rawTipo === "video" || /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(src)
     ? "video" : "image";
   const thumb = String(m.thumb || "").trim();
   return { ...m, tipo, src, ...(thumb ? { thumb } : {}) };
+}
+/* Miniatura video per liste/carte: YouTube = immagine i.ytimg (niente
+   traffico Supabase), video vecchi = <video> come prima. */
+function videoThumbHtml(m, cls, extra) {
+  m = normalizeMedia(m);
+  if (isYouTube(m)) return `<img class="${cls || ""}" src="${escapeHtml(m.thumb)}" alt="" loading="lazy" decoding="async" ${extra || ""} />`;
+  return `<video class="${cls || ""}" src="${escapeHtml(safeUrl(m.src))}" muted playsinline preload="metadata" ${extra || ""}></video>`;
 }
 /* Anteprima leggera (thumb, lato lungo ~800px) per liste/carte/carousel:
    l'originale resta in src e si usa per lightbox, palco grande, download
@@ -468,7 +492,7 @@ function canEditTutorial(t) {
 /* Autocontrollo versione: se online c'e una versione piu recente di quella
    caricata (cache vecchia su iPad/telefono), svuota le cache e ricarica
    UNA volta sola (guardia in sessionStorage, niente loop). */
-const APP_VERSION = "20261230a";
+const APP_VERSION = "20261230b";
 async function checkForNewVersion() {
   if (!location.protocol.startsWith("http")) return;
   try {
@@ -734,6 +758,7 @@ function normalizeConfig(cfg) {
   out.carosello = out.carosello.filter((x) => x && x.src).map((x) => ({
     id: x.id || uid("car"), src: String(x.src), thumb: String(x.thumb || ""),
     nome: String(x.nome || ""), tipo: x.tipo === "video" ? "video" : "image",
+    youtubeId: youtubeIdOf(x), provider: youtubeIdOf(x) ? "youtube" : "",
     titolo: String(x.titolo || ""), testo: String(x.testo || "")
   }));
   /* Rinominato in Laboratorio Casorati: le config salvate col vecchio nome
@@ -1669,7 +1694,7 @@ function renderContinue() {
       <button type="button" class="continue-open"
         aria-label="Continua ${escapeHtml(c.titolo || "tutorial")}, fase ${fase + 1}">
         ${cover.tipo === "video"
-          ? `<video src="${escapeHtml(safeUrl(cover.src))}" muted playsinline preload="metadata"></video>`
+          ? videoThumbHtml(cover)
           : cover.src ? `<img src="${escapeHtml(safeUrl(thumbSrc(cover)))}"${corsAttr(thumbSrc(cover))}${thumbFallback(cover)} alt="" loading="lazy" decoding="async" />` : ""}
         <span class="continue-text"><strong>${escapeHtml(c.titolo || "Senza titolo")}</strong>
         <small>${icon("play")} ${total ? `Fase ${fase + 1} di ${total}` : "Riprendi"}</small></span>
@@ -1720,6 +1745,9 @@ function mediaHtml(media, alt, cls, eager, full) {
   media = normalizeMedia(media);
   if (!media.src) return "";
   if (media.tipo === "video") {
+    if (isYouTube(media)) {
+      return `<iframe src="${escapeHtml(ytEmbed(media.youtubeId))}" class="${cls || ""} yt-embed" title="${escapeHtml(alt || "Video")}" loading="${eager ? "eager" : "lazy"}" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+    }
     return `<video src="${escapeHtml(safeUrl(media.src))}" class="${cls || ""}" controls preload="${eager ? "auto" : "metadata"}" playsinline></video>`;
   }
   /* Nel dettaglio (eager) niente lazy: su iPad/Safari le immagini lazy dentro
@@ -1781,7 +1809,7 @@ function workCard(t, eagerCover) {
     <div class="work-media" data-open role="button" tabindex="0"
       title="Apri il tutorial" aria-label="Apri il tutorial ${escapeHtml(c.titolo || "")}">
       ${cover.tipo === "video"
-        ? `<video src="${escapeHtml(safeUrl(cover.src))}" muted playsinline preload="metadata"></video>`
+        ? videoThumbHtml(cover)
         : cover.src ? `<img src="${escapeHtml(safeUrl(thumbSrc(cover)))}"${corsAttr(thumbSrc(cover))}${thumbFallback(cover)} alt="${escapeHtml(c.titolo || "")}" loading="${eagerCover ? "eager" : "lazy"}" decoding="async" fetchpriority="${eagerCover ? "high" : "low"}" />` : ""}
       ${t.in_evidenza ? `<span class="tag tag-yellow featured-flag">${icon("star")} In evidenza</span>` : ""}
     </div>
@@ -1922,7 +1950,8 @@ let heroTimer = null;
 function heroSlides() {
   const adminSlides = (activeConfig().carosello || []).filter((x) => x?.src)
     .map((x) => ({
-      kind: "admin", src: x.src, thumb: x.thumb || "", tipo: x.tipo === "video" ? "video" : "image",
+      kind: "admin", src: x.src, thumb: x.thumb || "", youtubeId: youtubeIdOf(x),
+      tipo: x.tipo === "video" ? "video" : "image",
       titolo: x.titolo || "Laboratorio di Scultura",
       testo: x.testo || "Opere e tutorial degli studenti del Liceo Casorati di Novara.",
       tag: "In evidenza", tutorialId: null
@@ -1941,7 +1970,8 @@ function heroSlides() {
     .sort((a, b) => (Number(Boolean(b.t.in_evidenza)) - Number(Boolean(a.t.in_evidenza))) ||
       stamp(b.t) - stamp(a.t))
     .map(({ t, cover }) => ({
-      kind: "opera", src: cover.src, thumb: cover.thumb || "", tipo: cover.tipo,
+      kind: "opera", src: cover.src, thumb: cover.thumb || "", youtubeId: youtubeIdOf(cover),
+      tipo: cover.tipo,
       titolo: t.pubblico.titolo || "Senza titolo",
       testo: t.pubblico.descrizione || "",
       tag: t.in_evidenza ? "In evidenza"
@@ -1999,9 +2029,11 @@ function renderHeroCarousel() {
     slide.dataset.index = i;
     if (clone) { slide.dataset.clone = "1"; slide.setAttribute("aria-hidden", "true"); }
     const media = sl.kind === "placeholder"
-      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261230a" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
+      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261230b" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
       : sl.tipo === "video"
-        ? `<video class="hero-media" src="${escapeHtml(safeUrl(sl.src))}" muted loop playsinline preload="metadata"></video>`
+        ? (isYouTube(sl)
+          ? `<img class="hero-media" src="${escapeHtml(ytThumb(sl.youtubeId))}" alt="" decoding="async" />`
+          : `<video class="hero-media" src="${escapeHtml(safeUrl(sl.src))}" muted loop playsinline preload="metadata"></video>`)
         : `<img class="hero-media" src="${escapeHtml(safeUrl(thumbSrc(sl)))}"${corsAttr(thumbSrc(sl))}${thumbFallback(sl)} alt="${escapeHtml(sl.titolo || "")}" decoding="async" ${i ? 'loading="lazy" fetchpriority="low"' : 'fetchpriority="high"'} />`;
     const hint = sl.kind === "opera" ? "Tocca per aprire l'opera"
       : sl.kind === "admin" ? (sl.tipo === "video" ? "Tocca per guardare il video" : "Tocca per ingrandire")
@@ -2123,9 +2155,11 @@ function renderHeroCarousel() {
     if (sl.kind === "opera" && sl.tutorialId) openDrawer(sl.tutorialId);
     else if (sl.tipo === "video") {
       const { body } = openModal(sl.titolo || "Video");
-      body.innerHTML = `<video class="hero-video-player" src="${escapeHtml(safeUrl(sl.src))}"
-        controls autoplay playsinline preload="metadata"></video>
-        ${sl.testo ? `<p>${escapeHtml(sl.testo)}</p>` : ""}`;
+      body.innerHTML = (isYouTube(sl)
+        ? `<iframe class="hero-video-player yt-embed" src="${escapeHtml(ytEmbed(sl.youtubeId) + "&autoplay=1")}" title="Video" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`
+        : `<video class="hero-video-player" src="${escapeHtml(safeUrl(sl.src))}"
+        controls autoplay playsinline preload="metadata"></video>`) +
+        `${sl.testo ? `<p>${escapeHtml(sl.testo)}</p>` : ""}`;
       body.querySelector("video")?.play().catch(() => {});
     } else {
       const group = slides.filter((x) => x.kind === "admin" && x.tipo !== "video")
@@ -2714,6 +2748,7 @@ function renderDrawer(t, previewContent, resumeFase) {
     stageBox.innerHTML = mediaHtml(cur, (c.titolo || "") + " · " + cur.label, "detail-stage-item", true, true);
     stageCaption.textContent = cur.label + " · " + (stageIndex + 1) + "/" + stageMedia.length;
     drawer.querySelector("[data-stage-zoom]").classList.toggle("hidden", cur.tipo === "video");
+    drawer.querySelector("[data-stage-download]").classList.toggle("hidden", isYouTube(cur));
     const img = stageBox.querySelector("img");
     if (img) img.onclick = () => openLightbox(cur.src, (c.titolo || "") + " · " + cur.label, imageGroup);
     thumbsBox.querySelectorAll("[data-thumb]").forEach((b, k) =>
@@ -2726,7 +2761,7 @@ function renderDrawer(t, previewContent, resumeFase) {
     <button type="button" class="detail-thumb" data-thumb="${k}" title="${escapeHtml(mm.label)}"
       aria-label="Mostra ${escapeHtml(mm.label)}">
       ${mm.tipo === "video"
-        ? `<video src="${escapeHtml(safeUrl(mm.src))}" muted playsinline preload="metadata"></video><span class="detail-thumb-play">${icon("play")}</span>`
+        ? `${videoThumbHtml(mm)}<span class="detail-thumb-play">${icon("play")}</span>`
         : `<img src="${escapeHtml(safeUrl(thumbSrc(mm)))}"${corsAttr(thumbSrc(mm))}${thumbFallback(mm)} alt="" loading="lazy" decoding="async" fetchpriority="low" />`}
       <small>${escapeHtml(mm.label)}</small>
     </button>`).join("");
@@ -2755,8 +2790,8 @@ function renderDrawer(t, previewContent, resumeFase) {
         /* Solo il primo media eager: più video preload=auto insieme
            su iPad si bloccano a vicenda. */
         `<span class="step-media-wrap">${mediaHtml(m, (c.titolo || "") + " fase " + (i + 1), "step-media-item", i === 0 && k === 0)}
-          <button type="button" class="media-download-btn" data-media-download="${k}"
-            title="Scarica" aria-label="Scarica foto o video della fase ${i + 1}">${iconBtn("download", "Scarica")}</button>
+          ${isYouTube(m) ? "" : `<button type="button" class="media-download-btn" data-media-download="${k}"
+            title="Scarica" aria-label="Scarica foto o video della fase ${i + 1}">${iconBtn("download", "Scarica")}</button>`}
         </span>`).join("")}</div>` : ""}
       <div class="row"><button type="button" class="btn btn-sm btn-alt step-question"
         data-step-question>${icon("question")}<span>Domanda su questa fase</span></button></div>`;
@@ -3615,8 +3650,8 @@ function openAuth(startMode, explainFlow) {
   body.innerHTML = `
     ${explainFlow ? `<div class="warn"><strong>Per pubblicare un tutorial:</strong>
       <ol class="steps-list">
-        <li><strong>Registrati</strong> con email e password</li>
-        <li><strong>Conferma l'email</strong> dal link che ricevi</li>
+        <li><strong>Registrati</strong> con email e password, oppure entra con Google</li>
+        <li><strong>Conferma l'email</strong> dal link che ricevi (solo registrazione email)</li>
         <li><strong>Attendi l'approvazione</strong> dell'amministratore, poi tocca ＋ Nuovo</li>
       </ol></div>` : ""}
     <div class="row">
@@ -3639,7 +3674,13 @@ function openAuth(startMode, explainFlow) {
     </div>
     <div class="row">
       <button type="button" class="btn btn-primary" data-submit>Accedi</button>
-    </div>`;
+    </div>
+    <p class="muted small" style="text-align:center;margin:.6rem 0">oppure</p>
+    <div class="row">
+      <button type="button" class="btn btn-alt" data-google>Continua con Google</button>
+    </div>
+    <p class="muted small">Con Google vale la stessa regola: il primo accesso
+      richiede l'approvazione dell'amministratore.</p>`;
   const tabs = body.querySelectorAll("[data-tab]");
   const submit = body.querySelector("[data-submit]");
   const applyMode = () => {
@@ -3649,6 +3690,17 @@ function openAuth(startMode, explainFlow) {
   };
   tabs.forEach((tab) => tab.onclick = () => { mode = tab.dataset.tab; applyMode(); });
   applyMode();
+  body.querySelector("[data-google]").onclick = async (e) => {
+    e.currentTarget.disabled = true;
+    const { error } = await state.sb.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: location.href.split("#")[0] }
+    });
+    if (error) {
+      toast("Accesso Google non disponibile: " + error.message);
+      e.currentTarget.disabled = false;
+    }
+  };
   submit.onclick = async () => {
     const email = body.querySelector("[data-email]").value.trim().toLowerCase();
     const password = body.querySelector("[data-pass]").value;
@@ -4941,7 +4993,9 @@ function createUploadPreview(file, batchInfo) {
          volta, a upload finito). */
       const thumbBox = card.querySelector(".upload-thumb");
       if (thumbBox && media?.src && media.tipo === "video") {
-        thumbBox.innerHTML = `<video src="${escapeHtml(media.src)}" controls preload="metadata" muted playsinline></video>`;
+        thumbBox.innerHTML = isYouTube(media)
+          ? `<img src="${escapeHtml(media.thumb)}" alt="" />`
+          : `<video src="${escapeHtml(media.src)}" controls preload="metadata" muted playsinline></video>`;
       } else {
         const thumb = card.querySelector(".upload-thumb img");
         if (thumb && media?.src) thumb.src = media.src;
@@ -5201,6 +5255,133 @@ async function uploadTus(processed, path, token, preview, onProgress, file) {
   if (file) tusResumeCache.delete(file);
   track(processed.size);
 }
+
+/* ===== Video su YouTube =====
+   La Edge Function youtube-upload (utente approvato) crea la sessione
+   resumable su Google; il browser carica i pezzi diretto a Google:
+   il file non passa da Supabase, niente egress. Originale intatto,
+   nessuna compressione (niente tetto 50 MB). Se YouTube non è
+   collegato, errore chiaro in italiano: MAI ripiego silenzioso su
+   Supabase, che brucerebbe la quota. */
+const ytSessionCache = new WeakMap(); /* file -> sessionUrl (Riprova) */
+async function ytFunction(body) {
+  const token = await authToken();
+  const res = await fetch(SUPABASE_URL + "/functions/v1/youtube-upload", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token,
+      apikey: SUPABASE_PUBLISHABLE_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error ||
+    ("Servizio video non disponibile (" + res.status + "). Riprova più tardi."));
+  return data;
+}
+async function uploadVideoYouTube(file, onProgress, preview) {
+  preview?.setMeta("Video " + formatFileSize(file.size) +
+    " · originale, qualità intatta · va su YouTube (non elencato)");
+  const track = speedTracker(onProgress, file.size);
+  let session = ytSessionCache.get(file) || "";
+  let offset = 0;
+  const queryOffset = async () => {
+    const r = await xhrSend("PUT", session,
+      { "Content-Range": "bytes */" + file.size }, null, preview, null);
+    if (r.status === 200 || r.status === 201) return { done: r };
+    if (r.status === 308) {
+      const m = (r.getResponseHeader("Range") || "").match(/-(\d+)$/);
+      return { offset: m ? Number(m[1]) + 1 : 0 };
+    }
+    return { offset: -1, status: r.status };
+  };
+  if (session) {
+    try {
+      const q = await queryOffset();
+      if (q.done) return finishYouTube(file, q.done, onProgress, preview);
+      if (q.offset >= 0) offset = q.offset; else session = "";
+    } catch (e) {
+      if (preview?.cancelled) throw e;
+      session = "";
+    }
+  }
+  if (!session) {
+    onProgress?.(0, "Caricamento", "Preparazione su YouTube…");
+    const title = file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim()
+      || "Video Laboratorio Casorati";
+    const data = await ytFunction({ action: "init", title,
+      fileName: file.name, fileSize: file.size,
+      contentType: mediaMime(file) });
+    session = data.sessionUrl;
+    ytSessionCache.set(file, session);
+    offset = 0;
+  }
+  if (preview?.cancelled) throw new Error("Caricamento annullato.");
+  track(offset);
+  const CHUNK = 8 * 1024 * 1024; /* multiplo di 256 KB, come chiede Google */
+  let failures = 0;
+  while (offset < file.size) {
+    if (preview?.cancelled) {
+      ytSessionCache.delete(file);
+      xhrSend("DELETE", session, {}, null, null, null).catch(() => {});
+      throw new Error("Caricamento annullato.");
+    }
+    const end = Math.min(offset + CHUNK, file.size);
+    try {
+      const res = await xhrSend("PUT", session, {
+        "Content-Type": mediaMime(file),
+        "Content-Range": `bytes ${offset}-${end - 1}/${file.size}`
+      }, file.slice(offset, end), preview, (loaded) => track(offset + loaded));
+      if (res.status === 200 || res.status === 201) {
+        return finishYouTube(file, res, onProgress, preview);
+      }
+      if (res.status === 308) {
+        const m = (res.getResponseHeader("Range") || "").match(/-(\d+)$/);
+        offset = m ? Number(m[1]) + 1 : end;
+        failures = 0; track(offset); continue;
+      }
+      if (res.status === 404 || res.status === 410) {
+        ytSessionCache.delete(file);
+        throw new Error("Sessione YouTube scaduta: tocca Riprova per ricominciare.");
+      }
+      throw new Error("YouTube ha rifiutato un pezzo del video (" + res.status + ").");
+    } catch (e) {
+      if (preview?.cancelled || e.message === "Caricamento annullato.") throw e;
+      if (++failures > 5) throw e;
+      await new Promise((r) => setTimeout(r, failures * 1500));
+      if (preview?.cancelled) throw new Error("Caricamento annullato.");
+      try {
+        const q = await queryOffset();
+        if (q.done) return finishYouTube(file, q.done, onProgress, preview);
+        if (q.offset >= 0) { offset = q.offset; track(offset); }
+      } catch (_) { /* riprova il pezzo */ }
+    }
+  }
+  throw new Error("Caricamento YouTube non completato: tocca Riprova.");
+}
+async function finishYouTube(file, res, onProgress, preview) {
+  ytSessionCache.delete(file);
+  let id = "";
+  try { id = JSON.parse(res.responseText || "{}").id || ""; } catch (_) {}
+  if (!id) throw new Error("Video inviato ma YouTube non ha dato l'ID: controlla il canale.");
+  /* Breve attesa elaborazione: se è ancora in corso il media si salva
+     comunque, il player parte appena YouTube finisce. */
+  onProgress?.(100, "Elaborazione su YouTube…");
+  for (let i = 0; i < 2 && !preview?.cancelled; i++) {
+    try {
+      const st = await ytFunction({ action: "status", videoId: id });
+      if (st.processingStatus === "succeeded" || st.uploadStatus === "processed") break;
+      if (st.processingStatus === "failed") {
+        throw new Error("YouTube non è riuscito a elaborare questo video: riprova con un altro formato.");
+      }
+    } catch (e) {
+      if (/elaborare/.test(e.message)) throw e;
+      break; /* stato non leggibile: non bloccare il salvataggio */
+    }
+    await new Promise((r) => setTimeout(r, 4000));
+  }
+  return { tipo: "video", provider: "youtube", youtubeId: id, nome: file.name,
+    src: ytEmbed(id), thumb: ytThumb(id) };
+}
+
 async function uploadMediaOnce(file, onProgress, preview) {
   if (!file) throw new Error("Nessun file selezionato");
   const kind = mediaKind(file);
@@ -5212,6 +5393,9 @@ async function uploadMediaOnce(file, onProgress, preview) {
   }
   if (isVideo && file.size > VIDEO_MAX_SOURCE_BYTES) {
     throw new Error("Video oltre 200 MB: riducilo prima di caricarlo.");
+  }
+  if (isVideo && YOUTUBE_UPLOAD_ENABLED) {
+    return uploadVideoYouTube(file, onProgress, preview);
   }
   /* QUALITÀ INTATTA: fino a 50 MB parte l'originale, byte per byte,
      senza analisi né ricodifica (niente attesa di compressione in
@@ -5856,7 +6040,7 @@ function openTutorialEditor(id, restoredContent) {
       <div class="cover-pick-grid">${videos.map((v, i) => `
         <button type="button" class="cover-pick-btn${v.media.src === coverVideoSrc ? " selected" : ""}"
           data-cover-video-pick="${i}" title="Scegli questo video">
-          <video src="${escapeHtml(safeUrl(v.media.src))}" muted playsinline preload="metadata"></video>
+          ${videoThumbHtml(v.media)}
           <span>${icon("video")} ${escapeHtml(v.label)}</span></button>`).join("")}</div>
       <video class="cover-frame-video" data-cover-frame crossorigin="anonymous"
         src="${escapeHtml(safeUrl(coverVideoSrc))}" muted playsinline preload="auto"
@@ -5876,6 +6060,27 @@ function openTutorialEditor(id, restoredContent) {
         coverVideoTime = 0; renderCoverPicker();
       };
     });
+    const curVideo = videos.find((v) => v.media.src === coverVideoSrc)?.media;
+    if (isYouTube(curVideo)) {
+      /* Da YouTube non si cattura il fotogramma (iframe): la copertina
+         è la miniatura del video. */
+      const frame = panel.querySelector("[data-cover-frame]");
+      const img = document.createElement("img");
+      img.className = "cover-frame-video";
+      img.src = curVideo.thumb; img.alt = "";
+      frame.replaceWith(img);
+      panel.querySelector(".cover-frame-controls")?.classList.add("hidden");
+      const useBtnYt = panel.querySelector("[data-cover-use-frame]");
+      useBtnYt.disabled = false;
+      useBtnYt.innerHTML = icon("camera") + "<span>Usa miniatura</span>";
+      useBtnYt.onclick = () => {
+        c.copertina = { tipo: "image", src: curVideo.thumb, thumb: curVideo.thumb,
+          nome: curVideo.nome || "copertina-video" };
+        renderCover(); closeCoverPicker();
+        toast("Copertina creata dalla miniatura del video ✓");
+      };
+      return;
+    }
     const video = panel.querySelector("[data-cover-frame]");
     const scrub = panel.querySelector("[data-cover-scrub]");
     const timeLabel = panel.querySelector("[data-cover-time]");
@@ -5999,7 +6204,9 @@ function openTutorialEditor(id, restoredContent) {
             ? `<span class="step-media-grid">${normalizeMediaList(step.media).map((m, k) => `
               <span class="step-media-cell">
                 ${m.tipo === "video"
-                  ? `<video class="thumb thumb-video" src="${escapeHtml(safeUrl(m.src))}" controls preload="metadata" muted playsinline title="Anteprima video"></video>`
+                  ? (isYouTube(m)
+                    ? `<img class="thumb thumb-video" src="${escapeHtml(m.thumb)}" alt="" loading="lazy" title="Video YouTube" />`
+                    : `<video class="thumb thumb-video" src="${escapeHtml(safeUrl(m.src))}" controls preload="metadata" muted playsinline title="Anteprima video"></video>`)
                   : `<img class="thumb" src="${escapeHtml(safeUrl(thumbSrc(m)))}"${corsAttr(thumbSrc(m))}${thumbFallback(m)} alt="" loading="lazy" decoding="async" fetchpriority="low" />`}
                 <small class="media-caption">${icon(m.tipo === "video" ? "video" : "image")} ${k + 1}${m.nome ? " · " + escapeHtml(m.nome) : ""}</small>
                 <span class="step-media-actions">
@@ -7252,7 +7459,9 @@ function renderCarouselAdmin(body, cfg) {
       row.className = "carousel-admin-row";
       row.innerHTML = `
         ${item.tipo === "video"
-          ? `<video class="carousel-admin-thumb" src="${escapeHtml(safeUrl(item.src))}" controls muted preload="metadata" playsinline title="Anteprima video"></video>`
+          ? (isYouTube(item)
+            ? `<img class="carousel-admin-thumb" src="${escapeHtml(thumbSrc(normalizeMedia(item)))}" alt="" loading="lazy" title="Video YouTube" />`
+            : `<video class="carousel-admin-thumb" src="${escapeHtml(safeUrl(item.src))}" controls muted preload="metadata" playsinline title="Anteprima video"></video>`)
           : `<img class="carousel-admin-thumb" src="${escapeHtml(safeUrl(thumbSrc(item)))}"${corsAttr(thumbSrc(item))}${thumbFallback(item)} alt="" loading="lazy" decoding="async" fetchpriority="low" />`}
         <span class="carousel-admin-fields">
           <small class="media-caption">${icon("check")} Caricato ✓${item.nome ? " · " + escapeHtml(item.nome) : ""}</small>
@@ -7304,6 +7513,7 @@ function renderCarouselAdmin(body, cfg) {
       mutateDraft(() => {
         for (const m of medias) {
           cfg.carosello.push({ id: uid("car"), src: m.src, thumb: m.thumb || "", tipo: m.tipo, nome: m.nome || "",
+            youtubeId: m.youtubeId || "", provider: m.provider || "",
             titolo: mediaCaption(m), testo: "" });
         }
       });
@@ -7599,9 +7809,32 @@ async function renderStudioQuota(el) {
     Storage e <strong>5 GB</strong> di egress cache al mese. I file originali
     (fino a 50 MB) riempiono in fretta: consigliato <strong>sotto 15 MB</strong>
     per file. L'egress reale si vede solo in Supabase → Usage, non da qui.</div>
+    ${isSuper() ? `<div class="warn" data-yt-box><strong>Video su YouTube:</strong>
+      i nuovi video vanno sul canale della scuola (non elencati), così non
+      consumano la quota Supabase. <span data-yt-status>Controllo collegamento…</span>
+      <div class="row" style="margin-top:.4rem"><button type="button" class="btn btn-sm btn-yellow" data-yt-connect>Collega / ricollega YouTube</button></div></div>` : ""}
     <p class="muted small">Media citati nelle opere a te visibili:
     <strong>${ref.total}</strong> (${ref.photos} foto · ${ref.videos.length} video).</p>
     <div data-quota-bucket>${bucketHtml}</div>`;
+  const ytBtn = el.querySelector("[data-yt-connect]");
+  if (ytBtn) {
+    const ytStatus = el.querySelector("[data-yt-status]");
+    ytFunction({ action: "check" })
+      .then(() => { ytStatus.textContent = "Canale collegato ✓"; })
+      .catch(() => { ytStatus.textContent = "Canale NON ancora collegato: i caricamenti video sono bloccati finché non lo colleghi."; });
+    ytBtn.onclick = async () => {
+      ytBtn.disabled = true;
+      try {
+        const token = await authToken();
+        const res = await fetch(SUPABASE_URL + "/functions/v1/youtube-auth/start", {
+          headers: { Authorization: "Bearer " + token, apikey: SUPABASE_PUBLISHABLE_KEY }
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.url) throw new Error(data.error || ("Errore " + res.status));
+        location.href = data.url;
+      } catch (e) { toast("YouTube: " + e.message); ytBtn.disabled = false; }
+    };
+  }
   const box = el.querySelector("[data-quota-bucket]");
   if (!state.sb) { box.innerHTML = `<p class="muted small">Supabase non collegato: uso bucket non leggibile.</p>`; return; }
   try {

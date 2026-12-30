@@ -492,7 +492,7 @@ function canEditTutorial(t) {
 /* Autocontrollo versione: se online c'e una versione piu recente di quella
    caricata (cache vecchia su iPad/telefono), svuota le cache e ricarica
    UNA volta sola (guardia in sessionStorage, niente loop). */
-const APP_VERSION = "20261230c";
+const APP_VERSION = "20261230d";
 async function checkForNewVersion() {
   if (!location.protocol.startsWith("http")) return;
   try {
@@ -586,14 +586,17 @@ async function init() {
     if (!state.tutorials.length) loadCachedPublished();
     showConfigBanner();
   } else {
-    await loadAll();
+    /* Listener PRIMA di loadAll: l'evento PASSWORD_RECOVERY del link email
+       arriva subito, se ci iscriviamo dopo si perde e la finestra per
+       impostare la nuova password non si apre mai. */
+    const recoveryLink = /type=recovery/.test(location.hash);
     state.sb.auth.onAuthStateChange(async (_ev, session) => {
       if (_ev === "PASSWORD_RECOVERY") { setTimeout(openSetPassword, 300); }
       const newId = session?.user?.id || null;
-      /* Passa la sessione dell'evento: niente getSession() in più, e loadAll
-         deduplica con l'eventuale chiamata esplicita del login. */
       if (newId !== (state.user?.id || null)) { await loadAll(session); renderAll(); }
     });
+    await loadAll();
+    if (recoveryLink && state.user) setTimeout(openSetPassword, 500);
   }
   state.loading = false;
   if (!activeConfig().pagine.some((p) => p.id === state.pageId)) {
@@ -2030,7 +2033,7 @@ function renderHeroCarousel() {
     slide.dataset.index = i;
     if (clone) { slide.dataset.clone = "1"; slide.setAttribute("aria-hidden", "true"); }
     const media = sl.kind === "placeholder"
-      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261230c" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
+      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261230d" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
       : sl.tipo === "video"
         ? (isYouTube(sl)
           ? `<img class="hero-media" src="${escapeHtml(ytThumb(sl.youtubeId))}" alt="" decoding="async" />`

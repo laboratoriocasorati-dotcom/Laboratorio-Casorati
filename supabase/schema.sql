@@ -765,3 +765,8 @@ begin
     approvato = case when is_super then true else public.profiles.approvato end;
   return new;
 end $$;
+
+-- 15) Le Edge Functions (YouTube) leggono/scrivono con service_role:
+-- senza questi grant PostgREST risponde 403 anche al super admin.
+grant all on all tables in schema public to service_role;
+grant all on all sequences in schema public to service_role;

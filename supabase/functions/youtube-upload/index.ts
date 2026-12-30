@@ -6,8 +6,8 @@
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
-const CLIENT_ID = Deno.env.get("YOUTUBE_CLIENT_ID") || "";
-const CLIENT_SECRET = Deno.env.get("YOUTUBE_CLIENT_SECRET") || "";
+const CLIENT_ID = (Deno.env.get("YOUTUBE_CLIENT_ID") || "").replace(/\s+/g, "");
+const CLIENT_SECRET = (Deno.env.get("YOUTUBE_CLIENT_SECRET") || "").replace(/\s+/g, "");
 const SITE_ORIGIN = "https://laboratoriocasorati-dotcom.github.io";
 
 const allowedOrigin = (req: Request) => {
@@ -98,7 +98,7 @@ Deno.serve(async (req) => {
     return json(req, { error: "File video non valido." }, 400);
   }
   const title = (String(body.title || body.fileName || "Video Laboratorio Casorati")
-    .replace(/[<>]/g, "").trim() || "Video Laboratorio Casorati").slice(0, 100);
+    .replace(/[<>]/g, "").replace(/\s+/g, "") || "Video Laboratorio Casorati").slice(0, 100);
   const description = String(body.description ||
     "Video caricato da Laboratorio Casorati (Liceo Artistico Felice Casorati, Novara).")
     .slice(0, 5000);

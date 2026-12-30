@@ -7,8 +7,8 @@
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
-const CLIENT_ID = Deno.env.get("YOUTUBE_CLIENT_ID") || "";
-const CLIENT_SECRET = Deno.env.get("YOUTUBE_CLIENT_SECRET") || "";
+const CLIENT_ID = (Deno.env.get("YOUTUBE_CLIENT_ID") || "").replace(/\s+/g, "");
+const CLIENT_SECRET = (Deno.env.get("YOUTUBE_CLIENT_SECRET") || "").replace(/\s+/g, "");
 const REDIRECT_URI = SUPABASE_URL + "/functions/v1/youtube-auth/callback";
 const SITE = "https://laboratoriocasorati-dotcom.github.io/Laboratorio-Casorati/";
 
@@ -38,7 +38,7 @@ async function rest(path: string, init: RequestInit = {}) {
   return fetch(SUPABASE_URL + "/rest/v1/" + path, {
     ...init,
     headers: {
-      apikey: SERVICE_KEY, Authorization: "Bearer " + SERVICE_KEY,
+      apikey: SERVICE_KEY, Authorization: "Bearer " + SERVICE_KEY, Authorization: "Bearer " + SERVICE_KEY,
       "Content-Type": "application/json", ...(init.headers || {}),
     },
   });
@@ -47,17 +47,19 @@ async function sha256(s: string) {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
+let lastReason="";
 async function requireSuper(req: Request): Promise<boolean> {
   const auth = req.headers.get("Authorization") || "";
-  if (!auth.startsWith("Bearer ")) return false;
+  if (!auth.startsWith("Bearer ")) { lastReason="no-token"; return false; }
   const u = await fetch(SUPABASE_URL + "/auth/v1/user", {
     headers: { apikey: ANON_KEY, Authorization: auth },
   });
-  if (!u.ok) return false;
+  if (!u.ok) { lastReason="user-"+u.status; return false; }
   const user = await u.json();
   const p = await rest(`profiles?id=eq.${user.id}&select=ruolo,approvato`);
-  if (!p.ok) return false;
+  if (!p.ok) { lastReason="profiles-"+p.status; return false; }
   const rows = await p.json();
+  lastReason="ruolo="+(rows[0]?.ruolo||"none");
   return rows[0]?.ruolo === "super" && rows[0]?.approvato === true;
 }
 
@@ -68,7 +70,7 @@ Deno.serve(async (req) => {
 
   if (path === "/start" || path === "/") {
     if (!(await requireSuper(req))) {
-      return json(req, { error: "Solo il super amministratore può collegare YouTube: accedi al sito e usa Studio → Dati." }, 403);
+      return json(req, { error: "Solo il super amministratore può collegare YouTube ("+lastReason+")." }, 403);
     }
     if (!CLIENT_ID || !CLIENT_SECRET) {
       return json(req, { error: "Credenziali Google mancanti nei Secrets di Supabase." }, 500);

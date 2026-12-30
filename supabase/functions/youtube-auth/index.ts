@@ -121,7 +121,8 @@ Deno.serve(async (req) => {
     const data = await tok.json().catch(() => ({}));
     if (!tok.ok || !data.refresh_token) {
       return page("Collegamento non riuscito",
-        "Google non ha dato il refresh token. Riprova e accetta tutti i permessi.", 502);
+        "Google non ha dato il refresh token (" + (data.error || tok.status) +
+        "). Riprova e accetta tutti i permessi.", 502);
     }
     let channelId = null;
     try {

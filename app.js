@@ -492,7 +492,7 @@ function canEditTutorial(t) {
 /* Autocontrollo versione: se online c'e una versione piu recente di quella
    caricata (cache vecchia su iPad/telefono), svuota le cache e ricarica
    UNA volta sola (guardia in sessionStorage, niente loop). */
-const APP_VERSION = "20261231a";
+const APP_VERSION = "20261231b";
 async function checkForNewVersion() {
   if (!location.protocol.startsWith("http")) return;
   try {
@@ -2057,7 +2057,7 @@ function renderHeroCarousel() {
     slide.dataset.index = i;
     if (clone) { slide.dataset.clone = "1"; slide.setAttribute("aria-hidden", "true"); }
     const media = sl.kind === "placeholder"
-      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261231a" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
+      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261231b" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
       : sl.tipo === "video"
         ? (isYouTube(sl)
           ? `<img class="hero-media" src="${escapeHtml(ytThumb(sl.youtubeId))}" alt="" decoding="async" />`
@@ -4376,7 +4376,7 @@ function videoTargetBitrate(width, height, duration, fileSize) {
   }
   return target;
 }
-const VIDEO_MAX_SOURCE_BYTES = 200 * 1024 * 1024;
+const VIDEO_MAX_SOURCE_BYTES = 2 * 1024 * 1024 * 1024;
 const prepareVideoCache = new WeakMap();
 let videoCompressChain = Promise.resolve();
 let videoCompressActive = 0;
@@ -5384,7 +5384,7 @@ async function uploadVideoYouTube(file, onProgress, preview) {
   }
   if (preview?.cancelled) throw new Error("Caricamento annullato.");
   track(offset);
-  const CHUNK = 8 * 1024 * 1024; /* multiplo di 256 KB, come chiede Google */
+  const CHUNK = 32 * 1024 * 1024; /* multiplo di 256 KB, come chiede Google */
   let failures = 0;
   while (offset < file.size) {
     if (preview?.cancelled) {
@@ -5460,7 +5460,7 @@ async function uploadMediaOnce(file, onProgress, preview) {
       "): usa immagini o video.");
   }
   if (isVideo && file.size > VIDEO_MAX_SOURCE_BYTES) {
-    throw new Error("Video oltre 200 MB: riducilo prima di caricarlo.");
+    throw new Error("Video oltre 2 GB: riducilo prima di caricarlo.");
   }
   if (isVideo && YOUTUBE_UPLOAD_ENABLED) {
     return uploadVideoYouTube(file, onProgress, preview);

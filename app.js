@@ -492,7 +492,7 @@ function canEditTutorial(t) {
 /* Autocontrollo versione: se online c'e una versione piu recente di quella
    caricata (cache vecchia su iPad/telefono), svuota le cache e ricarica
    UNA volta sola (guardia in sessionStorage, niente loop). */
-const APP_VERSION = "20261230d";
+const APP_VERSION = "20261230e";
 async function checkForNewVersion() {
   if (!location.protocol.startsWith("http")) return;
   try {
@@ -537,6 +537,17 @@ async function init() {
     document.addEventListener(ev, unlockAudio, { passive: true, capture: true }));
   buildFilters();
   bindChrome();
+  /* Errori OAuth (es. Google) tornano nel hash: senza questo controllo
+     venivano ingoiati in silenzio e l'utente vedeva solo "non loggato". */
+  try {
+    const hp = new URLSearchParams(location.hash.replace(/^#/, ""));
+    if (hp.get("error") || hp.get("error_description")) {
+      const desc = hp.get("error_description") || hp.get("error") || "";
+      history.replaceState(null, "", location.pathname + location.search);
+      setTimeout(() => toast("Accesso non riuscito: riprova, oppure entra con email e password." +
+        (desc ? " (" + desc + ")" : "")), 600);
+    }
+  } catch (_) { /* hash non parsabile: ignora */ }
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
     navigator.serviceWorker.register("sw.js").then((reg) => {
       reg.update().catch(() => {});
@@ -590,13 +601,23 @@ async function init() {
        arriva subito, se ci iscriviamo dopo si perde e la finestra per
        impostare la nuova password non si apre mai. */
     const recoveryLink = /type=recovery/.test(location.hash);
+    let recoveryShown = false;
+    const showRecovery = () => {
+      if (recoveryShown) return;
+      recoveryShown = true;
+      setTimeout(openSetPassword, 300);
+    };
     state.sb.auth.onAuthStateChange(async (_ev, session) => {
-      if (_ev === "PASSWORD_RECOVERY") { setTimeout(openSetPassword, 300); }
+      /* Cambio account: il token in cache è del precedente utente,
+         senza invalidarlo le funzioni protette (YouTube) vedono
+         l'account sbagliato e rispondono "nessun permesso". */
+      if (typeof invalidateAuthToken === "function") invalidateAuthToken();
+      if (_ev === "PASSWORD_RECOVERY") showRecovery();
       const newId = session?.user?.id || null;
       if (newId !== (state.user?.id || null)) { await loadAll(session); renderAll(); }
     });
     await loadAll();
-    if (recoveryLink && state.user) setTimeout(openSetPassword, 500);
+    if (recoveryLink && state.user) showRecovery();
   }
   state.loading = false;
   if (!activeConfig().pagine.some((p) => p.id === state.pageId)) {
@@ -2033,7 +2054,7 @@ function renderHeroCarousel() {
     slide.dataset.index = i;
     if (clone) { slide.dataset.clone = "1"; slide.setAttribute("aria-hidden", "true"); }
     const media = sl.kind === "placeholder"
-      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261230d" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
+      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261230e" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
       : sl.tipo === "video"
         ? (isYouTube(sl)
           ? `<img class="hero-media" src="${escapeHtml(ytThumb(sl.youtubeId))}" alt="" decoding="async" />`
@@ -3677,7 +3698,6 @@ function openAuth(startMode, explainFlow) {
     ${explainFlow ? `<div class="warn"><strong>Per pubblicare un tutorial:</strong>
       <ol class="steps-list">
         <li><strong>Registrati</strong> con email e password, oppure entra con Google</li>
-        <li><strong>Conferma l'email</strong> dal link che ricevi (solo registrazione email)</li>
         <li><strong>Attendi l'approvazione</strong> dell'amministratore, poi tocca ＋ Nuovo</li>
       </ol></div>` : ""}
     <div class="row">
@@ -3713,6 +3733,7 @@ function openAuth(startMode, explainFlow) {
   const applyMode = () => {
     tabs.forEach((t) => t.className = "btn btn-sm " + (t.dataset.tab === mode ? "btn-dark" : "btn-alt"));
     body.querySelector("[data-extra]").classList.toggle("hidden", mode !== "register");
+    body.querySelector("[data-forgot]").classList.toggle("hidden", mode !== "login");
     submit.textContent = mode === "register" ? "Registrati (in attesa)" : "Accedi";
   };
   tabs.forEach((tab) => tab.onclick = () => { mode = tab.dataset.tab; applyMode(); });
@@ -3735,8 +3756,13 @@ function openAuth(startMode, explainFlow) {
     const { error } = await state.sb.auth.resetPasswordForEmail(email,
       { redirectTo: location.href.split("#")[0] });
     e.currentTarget.disabled = false;
-    toast(error ? "Errore: " + error.message
-      : "Email inviata: apri il link per impostare una nuova password.");
+    if (error) {
+      toast(/rate limit|too many|exceeded/i.test(error.message)
+        ? "Troppe email inviate: riprova tra un'ora."
+        : "Errore: " + error.message);
+    } else {
+      toast("Email inviata: apri il link per impostare una nuova password.");
+    }
   };
   submit.onclick = async () => {
     const email = body.querySelector("[data-email]").value.trim().toLowerCase();
@@ -3767,7 +3793,7 @@ function openAuth(startMode, explainFlow) {
           toast(state.profile?.approvato ? "Benvenuto!" : "Registrazione completata: in attesa di approvazione.");
         } else {
           closeModal();
-          toast("Controlla la tua email per confermare l'account, poi accedi.");
+          toast("Registrazione non completata: questa email potrebbe essere già registrata. Prova ad accedere, oppure usa Password dimenticata?.");
         }
       } else {
         const { data, error } = await state.sb.auth.signInWithPassword({ email, password });
@@ -3845,6 +3871,7 @@ function openAccount() {
     </div>
     <div class="row between">
       <button type="button" class="btn btn-primary logout-btn" data-logout aria-label="Esci dall'account">${iconBtn("logout", "Esci")}</button>
+      <button type="button" class="btn btn-alt" data-changepass>Modifica password</button>
       <button type="button" class="btn btn-yellow" data-save>Salva profilo</button>
     </div>`;
   body.querySelector("[data-save]").onclick = async () => {
@@ -3859,6 +3886,7 @@ function openAccount() {
     state.profile = data; renderAll(); toast("Profilo salvato.");
   };
   body.querySelector("[data-logout]").onclick = (e) => performLogout(e.currentTarget);
+  body.querySelector("[data-changepass]").onclick = () => openSetPassword();
 }
 async function openNotifications() {
   await loadPersonal(); renderChromeButtons();
@@ -5864,11 +5892,13 @@ function openTutorialEditor(id, restoredContent) {
       <textarea data-descrizione rows="2" placeholder="In breve: cosa hai fatto?">${escapeHtml(c.descrizione)}</textarea></label>
     <div>
       <div class="row between"><strong class="mono small">COPERTINA · 1 FOTO</strong></div>
+      <div class="cover-main">
       <div class="cover-preview upload-zone" data-cover-preview title="Tocca per caricare una foto, oppure trascinala qui"></div>
-      <div class="row cover-actions">
+      <div class="cover-actions">
         <button type="button" class="btn btn-sm btn-yellow" data-cover-image>${icon("upload")}<span>Nuova foto</span></button>
         <button type="button" class="btn btn-sm btn-alt" data-cover-pick="image" aria-expanded="false">${icon("gallery")}<span>Dalle foto</span></button>
         <button type="button" class="btn btn-sm btn-alt" data-cover-pick="video" aria-expanded="false">${icon("video")}<span>Da video</span></button>
+      </div>
       </div>
       <div class="cover-picker hidden" data-cover-picker></div>
     </div>

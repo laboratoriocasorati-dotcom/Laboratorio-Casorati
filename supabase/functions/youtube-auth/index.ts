@@ -27,11 +27,13 @@ const json = (req: Request, body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status, headers: { ...cors(req), "Content-Type": "application/json" },
   });
+const esc = (v: string) => v.replace(/[&<>"']/g,
+  (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]!));
 const page = (title: string, msg: string, status = 200) =>
   new Response(`<!doctype html><html lang="it"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${title}</title><body style="font-family:system-ui;max-width:32rem;margin:3rem auto;padding:0 1rem">
-<h1>${title}</h1><p>${msg}</p><p><a href="${SITE}">Torna a Laboratorio Casorati</a></p>`,
+<title>${esc(title)}</title><body style="font-family:system-ui;max-width:32rem;margin:3rem auto;padding:0 1rem">
+<h1>${esc(title)}</h1><p>${esc(msg)}</p><p><a href="${SITE}">Torna a Laboratorio Casorati</a></p>`,
     { status, headers: { "Content-Type": "text/html; charset=utf-8" } });
 
 async function rest(path: string, init: RequestInit = {}) {
@@ -47,19 +49,17 @@ async function sha256(s: string) {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
-let lastReason="";
 async function requireSuper(req: Request): Promise<boolean> {
   const auth = req.headers.get("Authorization") || "";
-  if (!auth.startsWith("Bearer ")) { lastReason="no-token"; return false; }
+  if (!auth.startsWith("Bearer ")) return false;
   const u = await fetch(SUPABASE_URL + "/auth/v1/user", {
     headers: { apikey: ANON_KEY, Authorization: auth },
   });
-  if (!u.ok) { lastReason="user-"+u.status; return false; }
+  if (!u.ok) return false;
   const user = await u.json();
   const p = await rest(`profiles?id=eq.${user.id}&select=ruolo,approvato`);
-  if (!p.ok) { lastReason="profiles-"+p.status; return false; }
+  if (!p.ok) return false;
   const rows = await p.json();
-  lastReason="ruolo="+(rows[0]?.ruolo||"none");
   return rows[0]?.ruolo === "super" && rows[0]?.approvato === true;
 }
 
@@ -70,7 +70,7 @@ Deno.serve(async (req) => {
 
   if (path === "/start" || path === "/") {
     if (!(await requireSuper(req))) {
-      return json(req, { error: "Solo il super amministratore può collegare YouTube ("+lastReason+")." }, 403);
+      return json(req, { error: "Solo il super amministratore può collegare il servizio video." }, 403);
     }
     if (!CLIENT_ID || !CLIENT_SECRET) {
       return json(req, { error: "Credenziali Google mancanti nei Secrets di Supabase." }, 500);

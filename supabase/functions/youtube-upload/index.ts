@@ -25,9 +25,11 @@ const json = (req: Request, body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status, headers: { ...cors(req), "Content-Type": "application/json" },
   });
-async function rest(path: string) {
+async function rest(path: string, init: RequestInit = {}) {
   return fetch(SUPABASE_URL + "/rest/v1/" + path, {
-    headers: { apikey: SERVICE_KEY, Authorization: "Bearer " + SERVICE_KEY },
+    ...init,
+    headers: { apikey: SERVICE_KEY, Authorization: "Bearer " + SERVICE_KEY,
+      "Content-Type": "application/json", ...(init.headers || {}) },
   });
 }
 async function accessToken(): Promise<string | null> {
@@ -67,8 +69,8 @@ Deno.serve(async (req) => {
   const token = await accessToken();
   if (!token) {
     return json(req, {
-      error: "YouTube non è ancora collegato (o il collegamento è scaduto): il super amministratore deve collegarlo da Studio → Dati.",
-      code: "youtube_not_connected",
+      error: "Servizio video non disponibile: riprova più tardi o avvisa l'amministratore.",
+      code: "video_not_connected",
     }, 409);
   }
 
@@ -83,7 +85,7 @@ Deno.serve(async (req) => {
       { headers: { Authorization: "Bearer " + token } });
     const d = await r.json().catch(() => ({}));
     const item = d.items?.[0];
-    if (!r.ok || !item) return json(req, { error: "Video non trovato su YouTube." }, 404);
+    if (!r.ok || !item) return json(req, { error: "Video non trovato." }, 404);
     return json(req, {
       uploadStatus: item.status?.uploadStatus || "",
       processingStatus: item.processingDetails?.processingStatus || "",
@@ -93,9 +95,19 @@ Deno.serve(async (req) => {
 
   // action=init: crea la sessione resumable su Google.
   const size = Number(body.fileSize) || 0;
-  const type = String(body.contentType || "video/mp4");
-  if (!size || !type.startsWith("video/")) {
-    return json(req, { error: "File video non valido." }, 400);
+  const type = String(body.contentType || "");
+  if (!size || size > 2 * 1024 * 1024 * 1024 || !type.startsWith("video/")) {
+    return json(req, { error: "File video non valido o oltre 2 GB." }, 400);
+  }
+  /* Limite per utente: max 20 avvii al giorno (il canale è condiviso). */
+  const dayAgo = new Date(Date.now() - 86400000).toISOString();
+  const log = await rest("youtube_upload_log?user_id=eq." + user.id +
+    "&creato=gte." + encodeURIComponent(dayAgo) + "&select=id");
+  const recent = log.ok ? await log.json() : [];
+  if (Array.isArray(recent) && recent.length >= 20) {
+    return json(req, {
+      error: "Hai raggiunto il limite di caricamenti di oggi: riprova domani.",
+    }, 429);
   }
   const title = (String(body.title || body.fileName || "Video Laboratorio Casorati")
     .replace(/[<>]/g, "").replace(/\s+/g, "") || "Video Laboratorio Casorati").slice(0, 100);
@@ -124,10 +136,13 @@ Deno.serve(async (req) => {
     const reason = d.error?.errors?.[0]?.reason || "";
     return json(req, {
       error: reason === "quotaExceeded" || reason === "uploadLimitExceeded"
-        ? "Limite giornaliero di caricamenti YouTube raggiunto: riprova domani."
-        : "YouTube ha rifiutato l'avvio del caricamento (" + r.status + ").",
-      code: reason || "youtube_init_failed",
+        ? "Limite giornaliero di caricamenti raggiunto: riprova domani."
+        : "Avvio del caricamento rifiutato (" + r.status + "): riprova più tardi.",
+      code: reason || "video_init_failed",
     }, 502);
   }
+  await rest("youtube_upload_log", {
+    method: "POST", body: JSON.stringify({ user_id: user.id, bytes: size }),
+  }).catch(() => {});
   return json(req, { sessionUrl });
 });

@@ -770,3 +770,18 @@ end $$;
 -- senza questi grant PostgREST risponde 403 anche al super admin.
 grant all on all tables in schema public to service_role;
 grant all on all sequences in schema public to service_role;
+
+-- 16) Registro avvii upload video (limite giornaliero per utente,
+-- 2026-12-31). Solo service_role delle Edge Functions.
+create table if not exists public.youtube_upload_log (
+  id bigint generated always as identity primary key,
+  user_id uuid not null,
+  bytes bigint not null default 0,
+  creato timestamptz not null default now()
+);
+create index if not exists youtube_upload_log_user_idx
+  on public.youtube_upload_log (user_id, creato desc);
+alter table public.youtube_upload_log enable row level security;
+revoke all on public.youtube_upload_log from anon, authenticated;
+grant all on public.youtube_upload_log to service_role;
+grant all on sequence public.youtube_upload_log_id_seq to service_role;

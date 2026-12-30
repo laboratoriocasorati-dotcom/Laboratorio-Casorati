@@ -316,10 +316,21 @@ const isYouTube = (m) => Boolean(youtubeIdOf(m));
 const ytThumb = (id) => "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg";
 const ytEmbed = (id) => "https://www.youtube-nocookie.com/embed/" + id +
   "?rel=0&modestbranding=1&playsinline=1&iv_load_policy=3";
-/* Player integrato: gli overlay coprono titolo/canale/logo così il
-   video resta nel sito e non si vede l'account. */
-const ytPlayer = (id, cls, extra) =>
-  `<span class="yt-wrap ${cls || ""}"><iframe src="${escapeHtml(ytEmbed(id) + (extra || ""))}" class="yt-embed" title="Video" loading="lazy" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe><span class="yt-shield yt-shield-top"></span><span class="yt-shield yt-shield-logo"></span></span>`;
+/* Player integrato: prima solo copertina + pulsante play (niente
+   iframe, niente canale visibile); al tocco parte il video nel sito.
+   Lo shield superiore blocca i tocchi su titolo/canale; i controlli
+   sotto (incluso schermo intero) restano liberi. */
+const ytIframeHtml = (id) =>
+  `<iframe src="${escapeHtml(ytEmbed(id) + "&autoplay=1")}" class="yt-embed" title="Video" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe><span class="yt-shield yt-shield-top"></span>`;
+const ytPlayer = (id, cls, extra) => extra
+  ? `<span class="yt-wrap ${cls || ""}">${ytIframeHtml(id)}</span>`
+  : `<span class="yt-wrap ${cls || ""}"><button type="button" class="yt-facade" data-yt-play="${escapeHtml(id)}" aria-label="Riproduci video"><img src="${escapeHtml(ytThumb(id))}" alt="" loading="lazy" decoding="async" /><span class="yt-play" aria-hidden="true"></span></button></span>`;
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest?.("[data-yt-play]");
+  if (!btn) return;
+  const wrap = btn.closest(".yt-wrap");
+  if (wrap) wrap.innerHTML = ytIframeHtml(btn.dataset.ytPlay);
+});
 function normalizeMedia(m) {
   if (!m) return { tipo: "image", src: "" };
   if (typeof m === "string") m = { src: m };
@@ -497,7 +508,29 @@ function canEditTutorial(t) {
 /* Autocontrollo versione: se online c'e una versione piu recente di quella
    caricata (cache vecchia su iPad/telefono), svuota le cache e ricarica
    UNA volta sola (guardia in sessionStorage, niente loop). */
-const APP_VERSION = "20261231d";
+const APP_VERSION = "20261231e";
+/* Niente reload automatico mentre si carica un file o un editor è
+   aperto: si perderebbe tutto. Aggiornamento in attesa, applicato
+   appena torna la calma. */
+let pendingReload = false;
+function busyForReload() {
+  return document.querySelector('.upload-card[data-state="uploading"]') ||
+    document.querySelector("#modal-root .modal-backdrop, #modal-root .modal-card") ||
+    document.querySelector(".presentation");
+}
+function safeReload() {
+  if (busyForReload()) {
+    if (!pendingReload) {
+      pendingReload = true;
+      toast("Aggiornamento pronto: verrà applicato a lavoro finito.");
+      const iv = setInterval(() => {
+        if (!busyForReload()) { clearInterval(iv); location.reload(); }
+      }, 5000);
+    }
+    return;
+  }
+  location.reload();
+}
 async function checkForNewVersion() {
   if (!location.protocol.startsWith("http")) return;
   try {
@@ -515,7 +548,7 @@ async function checkForNewVersion() {
         .filter((k) => k.startsWith("laboratorio-casorati-shell-"))
         .map((k) => caches.delete(k)));
     }
-    location.reload();
+    safeReload();
   } catch (_) { /* offline: si continua con la versione caricata */ }
 }
 
@@ -582,7 +615,7 @@ async function init() {
       if (sessionStorage.getItem("sl-sw-reload") === APP_VERSION) return;
       swReloaded = true;
       sessionStorage.setItem("sl-sw-reload", APP_VERSION);
-      location.reload();
+      safeReload();
     });
   }
   checkForNewVersion();
@@ -593,7 +626,11 @@ async function init() {
     try {
       state.sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
         auth: { persistSession: true, autoRefreshToken: true,
-          detectSessionInUrl: true, storage: window.localStorage }
+          detectSessionInUrl: true, storage: window.localStorage,
+          /* Safari/iPad: il lock via navigator.locks di supabase-js
+             può restare appeso al refresh e far perdere la sessione;
+             lock passante, sicuro con un solo client. */
+          lock: async (_name, _timeout, fn) => fn() }
       });
       state.demo = false;
     } catch (e) { state.demo = true; state.configError = String(e.message || e); }
@@ -616,6 +653,14 @@ async function init() {
       setTimeout(openSetPassword, 300);
     };
     state.sb.auth.onAuthStateChange(async (_ev, session) => {
+      /* Specchio locale della sessione: se al refresh getSession
+         torna vuoto (refresh fallito su Safari), doLoadAll la
+         ripristina da qui invece di buttare fuori l'utente. */
+      try {
+        if (session?.refresh_token) safeSet("lc-session-backup", JSON.stringify({
+          access_token: session.access_token, refresh_token: session.refresh_token }));
+        else if (_ev === "SIGNED_OUT") localStorage.removeItem("lc-session-backup");
+      } catch (_) {}
       /* Cambio account: il token in cache è del precedente utente,
          senza invalidarlo le funzioni protette (YouTube) vedono
          l'account sbagliato e rispondono "nessun permesso". */
@@ -720,8 +765,18 @@ function loadAll(sessionHint) {
 }
 async function doLoadAll(sessionHint) {
   try {
-    const session = sessionHint !== undefined ? sessionHint
+    let session = sessionHint !== undefined ? sessionHint
       : (await state.sb.auth.getSession()).data.session;
+    if (!session && sessionHint === undefined) {
+      try {
+        const bak = JSON.parse(localStorage.getItem("lc-session-backup") || "null");
+        if (bak?.refresh_token) {
+          const r = await state.sb.auth.setSession(bak);
+          session = r.data?.session || null;
+          if (!session) localStorage.removeItem("lc-session-backup");
+        }
+      } catch (_) { /* backup inutilizzabile: si resta ospiti */ }
+    }
     state.user = session?.user || null;
     state.accessToken = session?.access_token || null;
     /* Profilo in cache: UI da loggato subito, poi il refresh lo conferma. */
@@ -2062,7 +2117,7 @@ function renderHeroCarousel() {
     slide.dataset.index = i;
     if (clone) { slide.dataset.clone = "1"; slide.setAttribute("aria-hidden", "true"); }
     const media = sl.kind === "placeholder"
-      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261231d" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
+      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261231e" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
       : sl.tipo === "video"
         ? (isYouTube(sl)
           ? `<img class="hero-media" src="${escapeHtml(ytThumb(sl.youtubeId))}" alt="" decoding="async" />`
@@ -3830,7 +3885,8 @@ function clearAuthStorage() {
   for (const store of [localStorage, sessionStorage]) {
     try {
       Object.keys(store).forEach((k) => {
-        if (/^sb-.*-auth-token/.test(k) || k === "sculpture_pending_profile") store.removeItem(k);
+        if (/^sb-.*-auth-token/.test(k) || k === "lc-session-backup" ||
+            k === "sculpture_pending_profile") store.removeItem(k);
       });
     } catch (_) { /* storage non disponibile */ }
   }
@@ -5430,11 +5486,32 @@ async function uploadVideoYouTube(file, onProgress, preview) {
   }
   throw new Error("Caricamento non completato: tocca Riprova.");
 }
+/* Video caricati ma non ancora salvati in un tutorial: l'ID si
+   salva subito in locale, così chiudere la pagina non lo perde. */
+const PENDING_VIDEOS_KEY = "lc-pending-videos";
+function pendingVideos() {
+  try { return JSON.parse(localStorage.getItem(PENDING_VIDEOS_KEY) || "[]"); }
+  catch (_) { return []; }
+}
+function rememberPendingVideo(id, nome) {
+  try {
+    const list = pendingVideos().filter((v) => v.id !== id);
+    list.push({ id, nome: nome || "Video", quando: Date.now() });
+    safeSet(PENDING_VIDEOS_KEY, JSON.stringify(list.slice(-20)));
+  } catch (_) {}
+}
+function forgetPendingVideos(ids) {
+  try {
+    safeSet(PENDING_VIDEOS_KEY,
+      JSON.stringify(pendingVideos().filter((v) => !ids.includes(v.id))));
+  } catch (_) {}
+}
 async function finishYouTube(file, res, onProgress, preview) {
   ytSessionCache.delete(file);
   let id = "";
   try { id = JSON.parse(res.responseText || "{}").id || ""; } catch (_) {}
   if (!id) throw new Error("Video inviato ma senza conferma: riprova.");
+  rememberPendingVideo(id, file.name);
   /* Breve attesa elaborazione: se è ancora in corso il media si salva
      comunque, il player parte appena YouTube finisce. */
   onProgress?.(100, "Elaborazione…");
@@ -5443,10 +5520,12 @@ async function finishYouTube(file, res, onProgress, preview) {
       const st = await ytFunction({ action: "status", videoId: id });
       if (st.processingStatus === "succeeded" || st.uploadStatus === "processed") break;
       if (st.processingStatus === "failed") {
-        throw new Error("Non è stato possibile elaborare questo video: riprova con un altro formato.");
+        /* ID già salvato in locale: si conserva il media, decide
+           l'utente; mai ricaricare lo stesso file da capo. */
+        onProgress?.(100, "Elaborazione non riuscita: video conservato, controllalo dopo il salvataggio.");
+        break;
       }
-    } catch (e) {
-      if (/elaborare/.test(e.message)) throw e;
+    } catch (_) {
       break; /* stato non leggibile: non bloccare il salvataggio */
     }
     await new Promise((r) => setTimeout(r, 4000));
@@ -5889,6 +5968,7 @@ function openTutorialEditor(id, restoredContent) {
   body.innerHTML = `
     ${draftTutorial.hasPublic ? `<div class="warn">La versione pubblicata resta online finché la modifica non viene approvata.</div>` : ""}
     <div data-local-draft></div>
+    <div data-pending-videos></div>
     <div class="grid2">
       <label class="field"><span>Titolo *</span><input type="text" data-titolo value="${escapeHtml(c.titolo)}" placeholder="Titolo dell'opera" /></label>
       <label class="field"><span>Categoria</span><select data-categoria>
@@ -6406,6 +6486,8 @@ function openTutorialEditor(id, restoredContent) {
         .insert({ bozza: c, stato }).select("*").maybeSingle();
     }
     if (res.error) { toast("Errore: " + res.error.message); return null; }
+    forgetPendingVideos(c.passi.flatMap((st) =>
+      normalizeMediaList(st.media).map((m) => youtubeIdOf(m)).filter(Boolean)));
     draftTutorial.justSaved = true;
     try { localStorage.removeItem(localDraftKey(draftTutorial.id)); } catch (_) {}
     draftTutorial.id = res.data.id;
@@ -6516,6 +6598,29 @@ function openTutorialEditor(id, restoredContent) {
     autosave();
   }, 15000);
   renderCover(); renderSteps();
+  /* Video caricati ma mai salvati: proponi di recuperarli. */
+  const pend = pendingVideos().filter((v) =>
+    !c.passi.some((st) => normalizeMediaList(st.media)
+      .some((m) => youtubeIdOf(m) === v.id)));
+  if (pend.length) {
+    const box = body.querySelector("[data-pending-videos]");
+    box.innerHTML = pend.map((v, i) => `<div class="warn">Video caricato ma non salvato:
+      <strong>${escapeHtml(v.nome)}</strong>
+      <button type="button" class="btn btn-sm btn-yellow" data-pend-add="${i}">Aggiungi alla prima fase</button>
+      <button type="button" class="btn btn-sm btn-alt" data-pend-drop="${i}">Ignora</button></div>`).join("");
+    box.querySelectorAll("[data-pend-add]").forEach((btn) => btn.onclick = () => {
+      const v = pend[Number(btn.dataset.pendAdd)];
+      if (!c.passi.length) c.passi.push({ testo: "", media: [] });
+      appendToStep(c.passi[0], [{ tipo: "video", provider: "youtube",
+        youtubeId: v.id, nome: v.nome, src: ytEmbed(v.id), thumb: ytThumb(v.id) }]);
+      renderSteps(); btn.closest(".warn").remove();
+      toast("Video aggiunto alla prima fase: salva per confermare.");
+    });
+    box.querySelectorAll("[data-pend-drop]").forEach((btn) => btn.onclick = () => {
+      forgetPendingVideos([pend[Number(btn.dataset.pendDrop)].id]);
+      btn.closest(".warn").remove();
+    });
+  }
 }
 
 /* ================= Modifica sito ================= */

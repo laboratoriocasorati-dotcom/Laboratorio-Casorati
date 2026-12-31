@@ -1039,7 +1039,7 @@ function canEditTutorial(t) {
 /* Autocontrollo versione: se online c'e una versione piu recente di quella
    caricata (cache vecchia su iPad/telefono), svuota le cache e ricarica
    UNA volta sola (guardia in sessionStorage, niente loop). */
-const APP_VERSION = "20261231x";
+const APP_VERSION = "20261231y";
 /* Niente reload automatico mentre si carica un file o un editor è
    aperto: si perderebbe tutto. Aggiornamento in attesa, applicato
    appena torna la calma. */
@@ -2762,7 +2762,7 @@ function renderHeroCarousel() {
     slide.dataset.index = i;
     if (clone) { slide.dataset.clone = "1"; slide.setAttribute("aria-hidden", "true"); }
     const media = sl.kind === "placeholder"
-      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261231x" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
+      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261231y" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
       : sl.tipo === "video"
         ? (isYouTube(sl)
           ? `<img class="hero-media" src="${escapeHtml(ytThumb(sl.youtubeId))}" alt="" decoding="async" />`
@@ -3506,7 +3506,8 @@ function renderDrawer(t, previewContent, resumeFase) {
     stageIndex = Math.max(0, Math.min(idx, stageMedia.length - 1));
     const cur = stageMedia[stageIndex];
     stageBox.innerHTML = mediaHtml(cur, (c.titolo || "") + " · " + cur.label, "detail-stage-item", true, true);
-    stageCaption.textContent = cur.label + " · " + (stageIndex + 1) + "/" + stageMedia.length;
+    stageCaption.textContent = cur.label === "Copertina" ? "" :
+      cur.label + " · " + (stageIndex + 1) + "/" + stageMedia.length;
     drawer.querySelector("[data-stage-zoom]").classList.toggle("hidden", cur.tipo === "video");
     drawer.querySelector("[data-stage-download]").classList.toggle("hidden", isYouTube(cur));
     const img = stageBox.querySelector("img");

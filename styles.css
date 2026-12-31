@@ -1407,10 +1407,10 @@ body.presentation-open{overflow:hidden}
   transform:translate(-50%,-50%);border-style:solid;
   border-width:11px 0 11px 18px;border-color:transparent transparent transparent #fff}
 .yt-shield{position:absolute;z-index:1;pointer-events:none;opacity:0;transition:opacity .25s}
-/* Scudi solo in pausa: in riproduzione YouTube nasconde già
-   titolo e logo, la schermata resta pulita. */
-.yt-wrap[data-yt-state="2"] .yt-shield,
-.yt-wrap:not([data-yt-state]) .yt-shield{opacity:1}
+/* Scudi solo con la barra visibile o in pausa; barra nascosta,
+   niente scudi, schermata pulita. */
+.yt-wrap:not(.yt-hide-bar) .yt-shield,
+.yt-wrap[data-yt-state="2"] .yt-shield{opacity:1}
 /* In riproduzione il titolo sparisce da solo: via anche lo scudo
    in alto, resta solo quello sul logo in basso a destra. */
 /* Lo scudo in alto resta sempre: il titolo ricompare in pausa. */

@@ -1425,17 +1425,6 @@ body.presentation-open{overflow:hidden}
 .yt-wrap.detail-stage-item{max-height:70dvh;width:min(100%,calc(70dvh*16/9));margin-inline:auto}
 .yt-wrap.presentation-item{max-height:52dvh;width:min(92vw,980px,calc(52dvh*16/9))}
 
-/* Copre logo/link in basso a destra con la copertina; il pulsante
-   nostro fa schermo intero sul contenitore. */
-.yt-fs{position:absolute;z-index:3;right:0;bottom:0;width:132px;height:48px;
-  border:0;padding:0;cursor:pointer;background-color:#000;
-  background-size:cover;background-position:center bottom;
-  -webkit-mask-image:linear-gradient(transparent,#000 45%);
-  mask-image:linear-gradient(transparent,#000 45%)}
-.yt-fs::after{content:"";position:absolute;right:14px;bottom:12px;
-  width:20px;height:20px;border:2.5px solid #fff;border-radius:3px;
-  box-shadow:0 1px 4px rgba(0,0,0,.7)}
-.yt-wrap:fullscreen{aspect-ratio:auto;width:100%;height:100%}
 
 /* Controlli nostri del player video */
 .yt-tap{position:absolute;inset:0;width:100%;height:100%;border:0;
@@ -1503,7 +1492,8 @@ body.presentation-open{overflow:hidden}
 /* Player: ripresa, volume, A-B, capitoli, mini */
 .yt-resume{position:absolute;left:10px;bottom:10px;background:rgba(0,0,0,.78);
   color:#fff;font-size:12px;font-weight:700;padding:5px 10px;border-radius:999px}
-.yt-vol{flex:0 0 auto;width:56px;accent-color:#fff;height:36px;cursor:pointer}
+.yt-vol{flex:0 0 auto;width:84px;accent-color:#fff;height:36px;cursor:pointer;
+  touch-action:none}
 .yt-time{background:none;border:0;color:#fff;cursor:pointer;padding:6px 2px;
   font:inherit}
 .yt-btn.yt-on{background:#fff;color:#111}
@@ -1532,3 +1522,8 @@ body.presentation-open{overflow:hidden}
 .yt-placeholder{display:block;width:100%}
 @media (max-width:560px){.yt-vol{width:40px}}
 
+/* Durante lo scroll il vetro smerigliato si spegne (backdrop-filter
+   e' la cosa piu' cara da ridipingere su iPad); torna 150ms dopo
+   la fine dello scroll. Solo l'istante dello scroll cambia. */
+html.is-scrolling *,html.is-scrolling *::before,html.is-scrolling *::after{
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important}

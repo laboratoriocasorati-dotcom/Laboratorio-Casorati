@@ -6,7 +6,7 @@
    e immutabili, quindi niente versioni vecchie; la seconda visita è
    istantanea anche per le foto vecchie senza anteprima leggera.
    Video e file grandi NON vengono mai cachati. */
-const CACHE = "laboratorio-casorati-shell-v67";
+const CACHE = "laboratorio-casorati-shell-v69";
 const MEDIA_CACHE = "laboratorio-casorati-media-v1";
 const MEDIA_MAX_ENTRIES = 150;
 const MEDIA_MAX_BYTES = 8 * 1024 * 1024;
@@ -15,15 +15,17 @@ const SHELL = [
   "./index.html",
   "./styles.css",
   "./app.js",
+  "./editor.js", /* in lista per la cache al primo uso, NON precaricato */
   "./manifest.webmanifest",
-  "./icon.svg?v=20261231l",
-  "./logo-casorati.svg?v=20261231l"
+  "./icon.svg?v=20261231n",
+  "./logo-casorati.svg?v=20261231n"
 ];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE)
-      .then((cache) => cache.addAll(SHELL))
+      .then((cache) => cache.addAll(
+        SHELL.filter((p) => p !== "./editor.js")))
       .then(() => self.skipWaiting())
       .catch(() => self.skipWaiting())
   );

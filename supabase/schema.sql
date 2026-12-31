@@ -785,3 +785,43 @@ alter table public.youtube_upload_log enable row level security;
 revoke all on public.youtube_upload_log from anon, authenticated;
 grant all on public.youtube_upload_log to service_role;
 grant all on sequence public.youtube_upload_log_id_seq to service_role;
+
+-- 17) Vista leggera per la lista opere (2026-12-31, idempotente).
+-- Stessa forma di pubblicati, ma pubblico_leggero NON contiene i media
+-- delle fasi (la parte pesante): restano titolo/copertina/meta e il solo
+-- testo delle fasi (serve a ricerca e conteggio fasi). Il dettaglio
+-- carica il pubblico completo da pubblicati quando si apre l'opera.
+-- Se la copertina manca, si usa il primo media delle fasi (come fa
+-- coverMedia nel client), preferendo le foto.
+create or replace view public.pubblicati_leggeri as
+select t.id, t.in_evidenza, t.aggiornato,
+  (t.pubblico - 'passi') || jsonb_build_object(
+    'passi', coalesce((
+      select jsonb_agg(
+               jsonb_build_object('testo',
+                 coalesce(p ->> 'testo', p ->> 'text', ''))
+               order by ord)
+      from jsonb_array_elements(
+             case when jsonb_typeof(t.pubblico -> 'passi') = 'array'
+                  then t.pubblico -> 'passi' else '[]'::jsonb end)
+           with ordinality as e(p, ord)
+    ), '[]'::jsonb),
+    'copertina', coalesce(
+      nullif(t.pubblico -> 'copertina', 'null'::jsonb),
+      (select m
+       from jsonb_array_elements(
+              case when jsonb_typeof(t.pubblico -> 'passi') = 'array'
+                   then t.pubblico -> 'passi' else '[]'::jsonb end)
+            with ordinality as s(p, sord),
+            jsonb_array_elements(
+              case when jsonb_typeof(s.p -> 'media') = 'array'
+                   then s.p -> 'media' else '[]'::jsonb end)
+            with ordinality as mm(m, mord)
+       where coalesce(m ->> 'src', '') <> ''
+       order by (coalesce(m ->> 'tipo', 'image') <> 'image'), sord, mord
+       limit 1),
+      'null'::jsonb)
+  ) as pubblico_leggero
+from public.tutorials t
+where t.pubblico is not null;
+grant select on public.pubblicati_leggeri to anon, authenticated;

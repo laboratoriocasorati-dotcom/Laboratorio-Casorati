@@ -1039,7 +1039,7 @@ function canEditTutorial(t) {
 /* Autocontrollo versione: se online c'e una versione piu recente di quella
    caricata (cache vecchia su iPad/telefono), svuota le cache e ricarica
    UNA volta sola (guardia in sessionStorage, niente loop). */
-const APP_VERSION = "20261231u";
+const APP_VERSION = "20261231v";
 /* Niente reload automatico mentre si carica un file o un editor è
    aperto: si perderebbe tutto. Aggiornamento in attesa, applicato
    appena torna la calma. */
@@ -2762,7 +2762,7 @@ function renderHeroCarousel() {
     slide.dataset.index = i;
     if (clone) { slide.dataset.clone = "1"; slide.setAttribute("aria-hidden", "true"); }
     const media = sl.kind === "placeholder"
-      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261231u" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
+      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261231v" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
       : sl.tipo === "video"
         ? (isYouTube(sl)
           ? `<img class="hero-media" src="${escapeHtml(ytThumb(sl.youtubeId))}" alt="" decoding="async" />`
@@ -6137,7 +6137,9 @@ async function uploadVideoYouTube(file, onProgress, preview) {
   }
   if (!session) {
     onProgress?.(0, "Caricamento", "Preparazione…");
-    const title = file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim()
+    /* Titolo = nome del tutorial (mai il nome del file): anche se
+       l'interfaccia video lo mostra, si legge solo quello. */
+    const title = document.querySelector("[data-titolo]")?.value?.trim()
       || "Video Laboratorio Casorati";
     const data = await ytFunction({ action: "init", title,
       fileName: file.name, fileSize: file.size,

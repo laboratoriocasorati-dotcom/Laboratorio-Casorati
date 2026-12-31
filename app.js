@@ -1019,7 +1019,7 @@ function canEditTutorial(t) {
 /* Autocontrollo versione: se online c'e una versione piu recente di quella
    caricata (cache vecchia su iPad/telefono), svuota le cache e ricarica
    UNA volta sola (guardia in sessionStorage, niente loop). */
-const APP_VERSION = "20261231o";
+const APP_VERSION = "20261231p";
 /* Niente reload automatico mentre si carica un file o un editor è
    aperto: si perderebbe tutto. Aggiornamento in attesa, applicato
    appena torna la calma. */
@@ -2730,7 +2730,7 @@ function renderHeroCarousel() {
     slide.dataset.index = i;
     if (clone) { slide.dataset.clone = "1"; slide.setAttribute("aria-hidden", "true"); }
     const media = sl.kind === "placeholder"
-      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261231o" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
+      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261231p" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
       : sl.tipo === "video"
         ? (isYouTube(sl)
           ? `<img class="hero-media" src="${escapeHtml(ytThumb(sl.youtubeId))}" alt="" decoding="async" />`
@@ -3304,11 +3304,27 @@ function openDrawer(id, fromRoute, resumeFase) {
      ridisegna il dettaglio (se nel frattempo non l'hanno chiuso). */
   if (t._leggero) ensureFullTutorial(t).then((ok) => {
     if (ok && state.drawerId === id &&
-        !$("detail-drawer").classList.contains("hidden"))
+        !$("detail-drawer").classList.contains("hidden") &&
+        /* Se sta gia' suonando un video non ridisegnare: il
+           ridisegno lo buttava fuori e tornava la copertina. */
+        !$("detail-drawer").querySelector(".yt-wrap iframe"))
       renderDrawer(t, null, resumeFase);
   });
 }
+/* Uscendo dal tutorial i video si fermano davvero: pausa a tutti
+   gli iframe del cassetto + niente mini player residuo. */
+function stopDrawerVideos() {
+  document.querySelectorAll("#detail-drawer .yt-wrap").forEach((w) => {
+    ytCmd(w, "pauseVideo");
+    w.classList.remove("yt-mini");
+    w.classList.add("yt-paused");
+  });
+  document.querySelectorAll("#detail-drawer video").forEach((v) => {
+    try { v.pause(); } catch (_) {}
+  });
+}
 function closeDrawer(fromRoute) {
+  stopDrawerVideos();
   if (!fromRoute && /^#opera=/.test(location.hash)) {
     if (state.drawerPushed) { state.drawerPushed = false; history.back(); return; }
     try { history.replaceState(null, "", location.pathname + location.search); }
@@ -3519,7 +3535,11 @@ function renderDrawer(t, previewContent, resumeFase) {
       if (bar) bar.style.width = Math.round(done / totalSteps * 100) + "%";
       renderBlocks();
     };
-    box.querySelectorAll("img").forEach((img, k) => {
+    /* Solo foto vere: la miniatura dentro .yt-facade e' un video,
+       cliccarla non deve aprire il lightbox della copertina. */
+    [...box.querySelectorAll("img")]
+      .filter((img) => !img.closest(".yt-facade"))
+      .forEach((img, k) => {
       const m = s.media.filter((x) => x.tipo !== "video")[k];
       if (m) img.onclick = () => openLightbox(m.src,
         (c.titolo || "") + " · Fase " + (i + 1), imageGroup);
@@ -4106,7 +4126,9 @@ function openExhibition(id) {
   };
   const imageGroup = media.filter((m) => m.tipo !== "video")
     .map((m) => ({ src: m.src, caption: m.label || "" }));
-  view.querySelectorAll("img").forEach((img, i) => {
+  [...view.querySelectorAll("img")]
+    .filter((img) => !img.closest(".yt-facade"))
+    .forEach((img, i) => {
     img.onclick = () => openLightbox(imageGroup[i]?.src, imageGroup[i]?.caption || "", imageGroup);
   });
   window.scrollTo({ top: 0 });

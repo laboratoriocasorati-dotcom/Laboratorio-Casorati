@@ -1420,7 +1420,9 @@ body.presentation-open{overflow:hidden}
 /* Copre il logo in basso a destra (resta anche con controls=0). */
 .yt-shield-br{right:0;bottom:0;width:29%;min-width:156px;
   height:16%;min-height:58px;
-  background:linear-gradient(105deg,transparent,rgba(0,0,0,.92) 42%)}
+  background:linear-gradient(105deg,transparent,rgba(0,0,0,.92) 42%);
+  -webkit-mask-image:linear-gradient(to top,#000 72%,transparent);
+  mask-image:linear-gradient(to top,#000 72%,transparent)}
 /* Altezza massima: la larghezza si stringe per restare 16/9 */
 .yt-wrap.detail-stage-item{max-height:70dvh;width:min(100%,calc(70dvh*16/9));margin-inline:auto}
 .yt-wrap.presentation-item{max-height:52dvh;width:min(92vw,980px,calc(52dvh*16/9))}

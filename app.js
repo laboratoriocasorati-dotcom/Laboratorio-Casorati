@@ -368,6 +368,11 @@ const ytRateLabel = (r) => (r === 1 ? "1×" : String(r).replace(".", ",") + "×"
 const ytIframeHtml = (id, capitoli) => {
   const caps = ytCapitoliOf({ capitoli });
   return `<iframe src="${escapeHtml(ytEmbed(id, ytResumeAt(id)) + "&autoplay=1")}" class="yt-embed" title="Video" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>` +
+  /* controls=0 non basta: titolo/canale in alto e logo in basso a
+     destra restano visibili (verificato su iPad). Li copriamo con
+     la copertina del video stesso; i tocchi li prende .yt-tap. */
+  `<span class="yt-shield yt-shield-top" style="background-image:url('${escapeHtml(ytThumb(id))}')" aria-hidden="true"></span>` +
+  `<span class="yt-shield yt-shield-br" style="background-image:url('${escapeHtml(ytThumb(id))}')" aria-hidden="true"></span>` +
   `<button type="button" class="yt-tap" data-yt-tap aria-label="Play/Pausa"><span class="yt-play yt-big" aria-hidden="true"></span><span class="yt-seek-flash" aria-hidden="true"></span><span class="yt-spin" aria-hidden="true"></span></button>` +
   `<span class="yt-mini-btns"><button type="button" class="yt-btn" data-yt-mini-back aria-label="Torna al video">↩</button><button type="button" class="yt-btn" data-yt-mini-close aria-label="Chiudi mini player">×</button></span>` +
   (caps.length ? `<span class="yt-caps hidden" data-yt-caps>${caps.map((c) =>

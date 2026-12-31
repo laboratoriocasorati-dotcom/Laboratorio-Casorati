@@ -783,6 +783,11 @@ window.addEventListener("message", (e) => {
       wrap.classList.toggle("yt-paused", st === 2 || st === -1);
       wrap.classList.toggle("yt-buffering", st === 3);
       if (st === 1) ytShowBar(wrap);
+      /* Blocco automatico: in riproduzione la pagina non scorre,
+         in pausa si sblocca da sola. Nessun pulsante. */
+      document.documentElement.classList.toggle("yt-lock",
+        !!document.querySelector(
+          '#detail-drawer .yt-wrap[data-yt-state="1"]'));
       if (st === 0) {
         if (wrap.dataset.ytLoop === "1") {
           ytCmd(wrap, "seekTo", [0, true]);
@@ -1020,7 +1025,7 @@ function canEditTutorial(t) {
 /* Autocontrollo versione: se online c'e una versione piu recente di quella
    caricata (cache vecchia su iPad/telefono), svuota le cache e ricarica
    UNA volta sola (guardia in sessionStorage, niente loop). */
-const APP_VERSION = "20261231s";
+const APP_VERSION = "20261231t";
 /* Niente reload automatico mentre si carica un file o un editor è
    aperto: si perderebbe tutto. Aggiornamento in attesa, applicato
    appena torna la calma. */
@@ -2743,7 +2748,7 @@ function renderHeroCarousel() {
     slide.dataset.index = i;
     if (clone) { slide.dataset.clone = "1"; slide.setAttribute("aria-hidden", "true"); }
     const media = sl.kind === "placeholder"
-      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261231s" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
+      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261231t" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
       : sl.tipo === "video"
         ? (isYouTube(sl)
           ? `<img class="hero-media" src="${escapeHtml(ytThumb(sl.youtubeId))}" alt="" decoding="async" />`
@@ -3327,6 +3332,7 @@ function openDrawer(id, fromRoute, resumeFase) {
 /* Uscendo dal tutorial i video si fermano davvero: pausa a tutti
    gli iframe del cassetto + niente mini player residuo. */
 function stopDrawerVideos() {
+  document.documentElement.classList.remove("yt-lock");
   document.querySelectorAll("#detail-drawer .yt-wrap").forEach((w) => {
     ytCmd(w, "pauseVideo");
     w.classList.remove("yt-mini");

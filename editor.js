@@ -149,6 +149,14 @@ function openTutorialEditor(id, restoredContent) {
     c.materiali = asList(body.querySelector("[data-materiali]").value);
     c.sicurezza = body.querySelector("[data-sicurezza]").value.trim();
   };
+  /* Ogni modifica (anche da click: elimina/ordina/copertina/media)
+     riattiva la bozza automatica dopo un salvataggio. */
+  let autosaveTimer = null;
+  const markDirty = () => {
+    draftTutorial.justSaved = false;
+    clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(autosave, 900);
+  };
   const renderCover = () => {
     const box = body.querySelector("[data-cover-preview]");
     const cover = normalizeMedia(c.copertina);
@@ -221,7 +229,7 @@ function openTutorialEditor(id, restoredContent) {
         { type: "image/jpeg", lastModified: Date.now() });
       const media = await uploadMedia(file, progress);
       c.copertina = { ...media, tipo: "image" };
-      renderCover(); closeCoverPicker();
+      markDirty(); renderCover(); closeCoverPicker();
       toast("Copertina creata dal video ✓");
     } catch (e) {
       toast(e?.name === "SecurityError"
@@ -250,7 +258,7 @@ function openTutorialEditor(id, restoredContent) {
       panel.querySelectorAll("[data-cover-photo]").forEach((btn) => {
         btn.onclick = () => {
           c.copertina = { ...photos[Number(btn.dataset.coverPhoto)].media, tipo: "image" };
-          renderCover(); closeCoverPicker(); toast("Copertina scelta ✓");
+          markDirty(); renderCover(); closeCoverPicker(); toast("Copertina scelta ✓");
         };
       });
       return;
@@ -305,7 +313,7 @@ function openTutorialEditor(id, restoredContent) {
       useBtnYt.onclick = () => {
         c.copertina = { tipo: "image", src: curVideo.thumb, thumb: curVideo.thumb,
           nome: curVideo.nome || "copertina-video" };
-        renderCover(); closeCoverPicker();
+        markDirty(); renderCover(); closeCoverPicker();
         toast("Copertina creata dalla miniatura del video ✓");
       };
       return;
@@ -381,6 +389,7 @@ function openTutorialEditor(id, restoredContent) {
         c.copertina = { ...medias.splice(imgIdx, 1)[0], tipo: "image" };
         renderCover();
       }
+      if (imgIdx >= 0 || medias.length) markDirty();
       if (medias.length) {
         appendToStep(c.passi[0], medias);
         renderSteps();
@@ -394,7 +403,7 @@ function openTutorialEditor(id, restoredContent) {
       const media = await pickAndUpload(progress, "image");
       if (media) {
         c.copertina = { ...media, tipo: "image" };
-        renderCover(); closeCoverPicker(); toast("Copertina caricata.");
+        markDirty(); renderCover(); closeCoverPicker(); toast("Copertina caricata.");
       }
     } catch (e) { toast("Errore: " + e.message); }
   };
@@ -455,20 +464,22 @@ function openTutorialEditor(id, restoredContent) {
         </div>`;
       row.querySelector("[data-step-text]").oninput = (e) => step.testo = e.target.value;
       row.querySelector("[data-up]").onclick = () => {
-        [c.passi[i - 1], c.passi[i]] = [c.passi[i], c.passi[i - 1]]; renderSteps();
+        [c.passi[i - 1], c.passi[i]] = [c.passi[i], c.passi[i - 1]];
+        markDirty(); renderSteps();
       };
       row.querySelector("[data-down]").onclick = () => {
-        [c.passi[i + 1], c.passi[i]] = [c.passi[i], c.passi[i + 1]]; renderSteps();
+        [c.passi[i + 1], c.passi[i]] = [c.passi[i], c.passi[i + 1]];
+        markDirty(); renderSteps();
       };
       row.querySelector("[data-del]").onclick = () => {
         c.passi.splice(i, 1);
         if (!c.passi.length) c.passi.push({ testo: "", media: [] });
-        renderSteps();
+        markDirty(); renderSteps();
       };
       const addMedias = (medias) => {
         if (!medias.length) return;
         appendToStep(step, medias);
-        renderSteps();
+        markDirty(); renderSteps();
         toast(medias.length + (medias.length === 1
           ? " media aggiunto alla fase " + (i + 1) + "."
           : " media aggiunti alla fase " + (i + 1) + " in ordine."));
@@ -496,7 +507,7 @@ function openTutorialEditor(id, restoredContent) {
         btn.onclick = () => {
           step.media = normalizeMediaList(step.media);
           step.media.splice(Number(btn.dataset.mediaDel), 1);
-          renderSteps(); toast("Media tolto dalla fase.");
+          markDirty(); renderSteps(); toast("Media tolto dalla fase.");
         };
       });
       const moveMedia = (k, dir) => {
@@ -504,7 +515,7 @@ function openTutorialEditor(id, restoredContent) {
         const j = k + dir;
         if (j < 0 || j >= step.media.length) return;
         [step.media[k], step.media[j]] = [step.media[j], step.media[k]];
-        renderSteps();
+        markDirty(); renderSteps();
       };
       row.querySelectorAll("[data-media-cap]").forEach((btn) => {
         btn.onclick = () => {
@@ -519,7 +530,7 @@ function openTutorialEditor(id, restoredContent) {
           if (text == null) return;
           const caps = ytParseCapitoli(text);
           if (caps.length) m.capitoli = caps; else delete m.capitoli;
-          renderSteps();
+          markDirty(); renderSteps();
           toast(caps.length ? caps.length + " capitoli salvati."
             : "Capitoli tolti.");
         };
@@ -547,13 +558,26 @@ function openTutorialEditor(id, restoredContent) {
     if (oldMedia.length > lines.length && c.passi.length) {
       c.passi[c.passi.length - 1].media.push(...oldMedia.slice(lines.length).flat());
     }
-    renderSteps(); toast("Fasi create: ora puoi sostituire le foto.");
+    markDirty(); renderSteps(); toast("Fasi create: ora puoi sostituire le foto.");
   };
   body.querySelector("[data-add-step]").onclick = () => {
     c.passi.push({ testo: "", media: [] });
-    renderSteps();
+    markDirty(); renderSteps();
   };
+  /* Anti doppio invio: un salvataggio alla volta, pulsanti bloccati. */
+  let saving = false;
   const save = async (stato) => {
+    if (saving) return null;
+    saving = true;
+    const footBtns = [...foot.querySelectorAll("button")];
+    footBtns.forEach((b) => { b.disabled = true; });
+    try { return await saveInner(stato); }
+    finally {
+      saving = false;
+      footBtns.forEach((b) => { if (b.isConnected) b.disabled = false; });
+    }
+  };
+  const saveInner = async (stato) => {
     syncInputs();
     if (!c.titolo) { toast("Il titolo è obbligatorio."); return null; }
     /* Copertina = una foto: un vecchio video non scelto come fotogramma
@@ -572,6 +596,9 @@ function openTutorialEditor(id, restoredContent) {
       .map((s) => ({ testo: s.testo, media: normalizeMediaList(s.media) }))
       .filter((s) => s.testo.trim() || s.media.length);
     if (!c.passi.length) c.passi = [{ testo: "", media: [] }];
+    /* La lista nell'editor deve seguire le fasi filtrate: niente
+       fasi "fantasma" su cui poi eliminare/operare a vuoto. */
+    renderSteps();
     let res;
     if (draftTutorial.id) {
       res = await state.sb.from("tutorials")
@@ -648,6 +675,7 @@ function openTutorialEditor(id, restoredContent) {
         if (medias.length) appendToStep(c.passi[c.passi.length - 1], medias);
         renderSteps();
       }
+      markDirty();
       toast("Immagine incollata e caricata.");
     } catch (err) { toast("Errore: " + err.message); }
   });
@@ -671,8 +699,7 @@ function openTutorialEditor(id, restoredContent) {
       }
     } catch (_) { /* bozza locale illeggibile: ignora */ }
   }
-  let autosaveTimer = null;
-  const autosave = () => {
+  function autosave() {
     if (!document.body.contains(card) || draftTutorial.justSaved) return;
     try {
       syncInputs();
@@ -682,12 +709,9 @@ function openTutorialEditor(id, restoredContent) {
       if (note) note.textContent = "Bozza salvata alle " +
         new Date().toLocaleTimeString("it-IT") + " su questo dispositivo.";
     } catch (_) { /* storage pieno/non disponibile */ }
-  };
-  card.addEventListener("input", () => {
-    draftTutorial.justSaved = false;
-    clearTimeout(autosaveTimer);
-    autosaveTimer = setTimeout(autosave, 900);
-  });
+  }
+  card.addEventListener("input", markDirty);
+  card.addEventListener("change", markDirty);
   const autosaveInterval = setInterval(() => {
     if (!document.body.contains(card)) { clearInterval(autosaveInterval); return; }
     autosave();
@@ -708,7 +732,7 @@ function openTutorialEditor(id, restoredContent) {
       if (!c.passi.length) c.passi.push({ testo: "", media: [] });
       appendToStep(c.passi[0], [{ tipo: "video", provider: "youtube",
         youtubeId: v.id, nome: v.nome, src: ytEmbed(v.id), thumb: ytThumb(v.id) }]);
-      renderSteps(); btn.closest(".warn").remove();
+      markDirty(); renderSteps(); btn.closest(".warn").remove();
       toast("Video aggiunto alla prima fase: salva per confermare.");
     });
     box.querySelectorAll("[data-pend-drop]").forEach((btn) => btn.onclick = () => {

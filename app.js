@@ -1019,7 +1019,7 @@ function canEditTutorial(t) {
 /* Autocontrollo versione: se online c'e una versione piu recente di quella
    caricata (cache vecchia su iPad/telefono), svuota le cache e ricarica
    UNA volta sola (guardia in sessionStorage, niente loop). */
-const APP_VERSION = "20261231p";
+const APP_VERSION = "20261231q";
 /* Niente reload automatico mentre si carica un file o un editor è
    aperto: si perderebbe tutto. Aggiornamento in attesa, applicato
    appena torna la calma. */
@@ -1523,6 +1523,7 @@ async function loadPersonal() {
   (likes.data || []).forEach((r) => state.myLikes.add(r.tutorial_id));
   (marks.data || []).forEach((r) => state.myBookmarks.add(r.tutorial_id));
   state.notifications = notes.data || [];
+  state.notificationsError = notes.error || null;
   /* Non ingoiare gli errori: se tabelle/policy like-salvataggi mancano,
      l'utente deve saperlo (prima sembrava solo "non funziona"). */
   const personalErr = likes.error || marks.error;
@@ -1861,7 +1862,17 @@ function bindChrome() {
       else if (k === "z") { e.preventDefault(); performUndo(); }
       else if (k === "y") { e.preventDefault(); performRedo(); }
     }
-    if (e.key === "Escape" && !document.querySelector(".presentation")) { closeDrawer(); closeLightbox(); }
+    if (e.key === "Escape" && !document.querySelector(".presentation")) {
+      /* Un livello alla volta: prima il modale più in alto (via X,
+         così confirm/choice si risolvono), poi lightbox, poi dettaglio. */
+      const modal = $("modal-root").querySelector(".modal-backdrop");
+      if (modal) {
+        modal.querySelector("[data-close]")?.click();
+        if (modal.isConnected) closeModal();
+      }
+      else if (!$("lightbox").classList.contains("hidden")) closeLightbox();
+      else closeDrawer();
+    }
     /* Frecce: sposta il blocco selezionato (griglia 24px); Alt+↑/↓: livello. */
     if (state.editing && state.selectedBlockId &&
         ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key) &&
@@ -2013,7 +2024,8 @@ function renderAll() {
     setText($("footer-text"), cfg.footer || "");
   }
   renderNav(); renderFooterLinks(); renderChromeButtons(); renderBlocks(); renderQuickBar();
-  if (state.drawerId) {
+  if (state.drawerId &&
+      !$("detail-drawer").querySelector(".yt-wrap iframe")) {
     const t = state.tutorials.find((x) => x.id === state.drawerId);
     if (t) renderDrawer(t);
   }
@@ -2730,7 +2742,7 @@ function renderHeroCarousel() {
     slide.dataset.index = i;
     if (clone) { slide.dataset.clone = "1"; slide.setAttribute("aria-hidden", "true"); }
     const media = sl.kind === "placeholder"
-      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261231p" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
+      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261231q" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
       : sl.tipo === "video"
         ? (isYouTube(sl)
           ? `<img class="hero-media" src="${escapeHtml(ytThumb(sl.youtubeId))}" alt="" decoding="async" />`
@@ -4354,17 +4366,22 @@ function openModal(title, color, narrow) {
 function closeModal() { $("modal-root").innerHTML = ""; }
 function confirmDialog(message, withInput, placeholder) {
   return new Promise((resolve) => {
-    const { body } = openModal("Conferma", "", true);
+    const { body, backdrop } = openModal("Conferma", "", true);
+    let done = false;
+    const finish = (v) => { if (!done) { done = true; closeModal(); resolve(v); } };
     body.innerHTML = `<p>${escapeHtml(message)}</p>
       ${withInput ? `<input type="text" data-input placeholder="${escapeHtml(placeholder || "")}" style="width:100%" />` : ""}
       <div class="row" style="justify-content:flex-end">
         <button type="button" class="btn btn-alt" data-no>Annulla</button>
         <button type="button" class="btn btn-yellow" data-yes>Conferma</button></div>`;
-    body.querySelector("[data-no]").onclick = () => { closeModal(); resolve(withInput ? null : false); };
-    body.querySelector("[data-yes]").onclick = () => {
-      const v = withInput ? body.querySelector("[data-input]").value : true;
-      closeModal(); resolve(v);
-    };
+    body.querySelector("[data-no]").onclick = () => finish(withInput ? null : false);
+    body.querySelector("[data-yes]").onclick = () =>
+      finish(withInput ? body.querySelector("[data-input]").value : true);
+    /* X o click fuori = annulla, come choiceDialog. */
+    backdrop.querySelector("[data-close]").onclick = () => finish(withInput ? null : false);
+    backdrop.addEventListener("click", (e) => {
+      if (e.target === backdrop) finish(withInput ? null : false);
+    });
   });
 }
 /* Scelta tra più azioni (es. salva / abbandona / annulla): chiudere
@@ -4612,8 +4629,15 @@ function openAccount() {
   body.querySelector("[data-changepass]").onclick = () => openSetPassword();
 }
 async function openNotifications() {
-  await loadPersonal(); renderChromeButtons();
   const { body } = openModal("Notifiche", "yellow", true);
+  body.innerHTML = `<p class="muted small">Caricamento…</p>`;
+  await loadPersonal(); renderChromeButtons();
+  if (!body.isConnected) return; /* chiuso mentre caricava */
+  if (state.notificationsError) {
+    body.innerHTML = `<p>Errore nel caricamento delle notifiche: ${
+      escapeHtml(state.notificationsError.message || "")}</p>`;
+    return;
+  }
   if (!state.notifications.length) {
     body.innerHTML = `<p class="muted">Nessuna notifica.</p>`; return;
   }

@@ -1397,10 +1397,7 @@ body.presentation-open{overflow:hidden}
 /* Video incorporati (16:9): wrap con aspect-ratio, contenuto a riempire */
 .yt-wrap{position:relative;display:block;width:100%;aspect-ratio:16/9;
   border-radius:12px;overflow:hidden;background:#000}
-.yt-facade{position:absolute;inset:0;width:100%;height:100%}
-/* Iframe più alto e centrato: titolo/canale in alto e logo in
-   basso a destra finiscono fuori dal riquadro, tagliati via. */
-.yt-wrap .yt-embed{position:absolute;left:0;top:-7%;width:100%;height:114%}
+.yt-wrap .yt-embed,.yt-facade{position:absolute;inset:0;width:100%;height:100%}
 .yt-embed{border:0;background:#000}
 .yt-facade{border:0;padding:0;cursor:pointer;background:#000}
 .yt-facade img{width:100%;height:100%;object-fit:cover;display:block}
@@ -1418,8 +1415,6 @@ body.presentation-open{overflow:hidden}
    parte dell'immagine. Sfumatura in basso per nascondere il
    disallineamento tra copertina e fotogramma reale. */
 .yt-shield-top{top:0;left:0;right:0;height:clamp(76px,17%,128px);
-  /* Nero sfumato, non la copertina: la copertina non si allinea
-     mai col fotogramma e in pausa si vedeva la giunta. */
   background:linear-gradient(rgba(0,0,0,.92) 62%,transparent)}
 /* Copre il logo in basso a destra (resta anche con controls=0). */
 .yt-shield-br{left:0;right:0;bottom:0;height:15%;min-height:54px;

@@ -1424,8 +1424,8 @@ body.presentation-open{overflow:hidden}
   -webkit-mask-image:linear-gradient(to top,#000 72%,transparent);
   mask-image:linear-gradient(to top,#000 72%,transparent)}
 /* Altezza massima: la larghezza si stringe per restare 16/9 */
-.yt-wrap.detail-stage-item{max-height:70dvh;width:min(100%,calc(70dvh*16/9));margin-inline:auto}
-.yt-wrap.presentation-item{max-height:52dvh;width:min(92vw,980px,calc(52dvh*16/9))}
+.yt-wrap.detail-stage-item{max-height:70svh;width:min(100%,calc(70svh*16/9));margin-inline:auto}
+.yt-wrap.presentation-item{max-height:52svh;width:min(92vw,980px,calc(52svh*16/9))}
 
 
 /* Controlli nostri del player video */

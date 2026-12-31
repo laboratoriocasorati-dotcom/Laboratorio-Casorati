@@ -115,6 +115,10 @@ const ICON_PATHS = {
   dots: '<circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/>',
   monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 21h8"/>',
   question: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5A2.5 2.5 0 1 1 12 12.5V14"/><path d="M12 17.5v.01"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
+  volume: '<path d="M4 10v4h4l5 4V6l-5 4Z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5 5l1.8 1.8M17.2 17.2 19 19M19 5l-1.8 1.8M6.8 17.2 5 19"/>',
   none: '<circle cx="12" cy="12" r="8.5"/><path d="m6 6 12 12"/>'
 };
 const BLOCK_ICONS = {
@@ -314,78 +318,490 @@ function youtubeIdOf(m) {
 }
 const isYouTube = (m) => Boolean(youtubeIdOf(m));
 const ytThumb = (id) => "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg";
-const ytEmbed = (id) => "https://www.youtube-nocookie.com/embed/" + id +
-  "?rel=0&playsinline=1&iv_load_policy=3&enablejsapi=1&origin=" +
-  encodeURIComponent(location.origin);
-/* Player integrato: prima solo copertina + pulsante play (niente
-   iframe, niente canale visibile); al tocco parte il video nel sito.
-   Lo shield superiore blocca i tocchi su titolo/canale; i controlli
-   sotto (incluso schermo intero) restano liberi. */
-const ytIframeHtml = (id) =>
-  `<iframe src="${escapeHtml(ytEmbed(id) + "&autoplay=1")}" class="yt-embed" title="Video" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe><span class="yt-shield yt-shield-top" style="background-image:url('${escapeHtml(ytThumb(id))}')"></span>`;
-const ytPlayer = (id, cls, extra) => extra
-  ? `<span class="yt-wrap ${cls || ""}" data-yt-id="${escapeHtml(id)}">${ytIframeHtml(id)}</span>`
-  : `<span class="yt-wrap ${cls || ""}" data-yt-id="${escapeHtml(id)}">${ytFacadeHtml(id)}</span>`;
-function ytFacadeHtml(id) { return `<button type="button" class="yt-facade" data-yt-play="${escapeHtml(id)}" aria-label="Riproduci video"><img src="${escapeHtml(ytThumb(id))}" alt="" loading="lazy" decoding="async" /><span class="yt-play" aria-hidden="true"></span></button>`; }
-function ytActivate(wrap, id) {
-  wrap.dataset.ytId = id;
-  wrap.innerHTML = ytIframeHtml(id);
-  const frame = wrap.querySelector("iframe");
-  frame?.addEventListener("load", () => {
-    /* Handshake IFrame API via postMessage (niente script extra):
-       senza, il player non manda onStateChange. */
-    try {
-      frame.contentWindow.postMessage(JSON.stringify(
-        { event: "listening", id }), "https://www.youtube-nocookie.com");
-      frame.contentWindow.postMessage(JSON.stringify(
-        { event: "command", func: "addEventListener",
-          args: ["onStateChange"] }), "https://www.youtube-nocookie.com");
-    } catch (_) {}
-  });
+const ytEmbed = (id, start) => "https://www.youtube-nocookie.com/embed/" + id +
+  "?rel=0&playsinline=1&iv_load_policy=3&controls=0&disablekb=1" +
+  (start > 5 ? "&start=" + Math.floor(start) : "") +
+  "&enablejsapi=1&origin=" + encodeURIComponent(location.origin);
+/* Progresso salvato per video (localStorage): riprendi da dove eri. */
+const ytStore = {
+  get(id) { try { return JSON.parse(localStorage.getItem("lc-yt-pos-" + id) || "null"); }
+    catch (_) { return null; } },
+  set(id, v) { try { v ? localStorage.setItem("lc-yt-pos-" + id, JSON.stringify(v))
+    : localStorage.removeItem("lc-yt-pos-" + id); } catch (_) {} }
+};
+const ytResumeAt = (id) => {
+  const s = ytStore.get(id);
+  if (!s || !(s.t > 5)) return 0;
+  if (s.dur && s.dur - s.t < 10) return 0; /* quasi finito: da capo */
+  return s.t;
+};
+/* Capitoli dell'autore: [{t: secondi, titolo}] salvati nel media. */
+const ytCapitoliOf = (m) => (Array.isArray(m?.capitoli) ? m.capitoli : [])
+  .map((c) => ({ t: Math.max(0, Number(c?.t) || 0),
+    titolo: String(c?.titolo || "").trim() }))
+  .filter((c) => c.titolo).sort((a, b) => a.t - b.t).slice(0, 40);
+const ytParseCapitoli = (text) => String(text || "").split(/\r?\n/)
+  .map((line) => {
+    const m = line.trim().match(/^(?:(\d+):)?(\d{1,2}):(\d{2})\s+(.+)$/)
+      || line.trim().match(/^(\d+)\s+(.+)$/);
+    if (!m) return null;
+    return m.length === 5
+      ? { t: (+m[1] || 0) * 3600 + (+m[2]) * 60 + (+m[3]), titolo: m[4].trim() }
+      : { t: +m[1], titolo: m[2].trim() };
+  }).filter(Boolean);
+/* Player nostro sopra il video: controls=0 nasconde tutta
+   l'interfaccia YouTube (niente logo, titolo, canale, link).
+   Comandi nostri via postMessage IFrame API: play/pausa, doppio
+   tocco +-10s, velocita', muto, loop, scrub, schermo intero. */
+const ytCmd = (wrap, func, args) => {
+  const f = wrap?.querySelector("iframe");
+  try { f?.contentWindow.postMessage(JSON.stringify(
+    { event: "command", func, args: args || [] }),
+    "https://www.youtube-nocookie.com"); } catch (_) {}
+};
+const ytFmt = (s) => {
+  s = Math.max(0, Math.floor(s || 0));
+  return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+};
+const YT_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
+const ytRateLabel = (r) => (r === 1 ? "1×" : String(r).replace(".", ",") + "×");
+const ytIframeHtml = (id, capitoli) => {
+  const caps = ytCapitoliOf({ capitoli });
+  return `<iframe src="${escapeHtml(ytEmbed(id, ytResumeAt(id)) + "&autoplay=1")}" class="yt-embed" title="Video" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>` +
+  `<button type="button" class="yt-tap" data-yt-tap aria-label="Play/Pausa"><span class="yt-play yt-big" aria-hidden="true"></span><span class="yt-seek-flash" aria-hidden="true"></span><span class="yt-spin" aria-hidden="true"></span></button>` +
+  `<span class="yt-mini-btns"><button type="button" class="yt-btn" data-yt-mini-back aria-label="Torna al video">↩</button><button type="button" class="yt-btn" data-yt-mini-close aria-label="Chiudi mini player">×</button></span>` +
+  (caps.length ? `<span class="yt-caps hidden" data-yt-caps>${caps.map((c) =>
+    `<button type="button" class="yt-cap" data-yt-chapter="${c.t}"><span class="yt-cap-t">${ytFmt(c.t)}</span>${escapeHtml(c.titolo)}</button>`).join("")}</span>` : "") +
+  `<span class="yt-bar"><button type="button" class="yt-btn" data-yt-toggle aria-label="Play/Pausa"><span class="yt-ic-play" aria-hidden="true"></span></button>` +
+  `<span class="yt-track" data-yt-track><span class="yt-buffered"></span><span class="yt-fill"></span>${caps.map((c) =>
+    `<span class="yt-chap-mark" data-t="${c.t}" title="${escapeHtml(c.titolo)}"></span>`).join("")}<span class="yt-bubble">0:00</span></span>` +
+  `<button type="button" class="yt-time" data-yt-time title="Tempo trascorso / restante">0:00</button>` +
+  `<button type="button" class="yt-btn yt-btn-txt" data-yt-rate aria-label="Velocità">1×</button>` +
+  `<button type="button" class="yt-btn yt-btn-mute" data-yt-mute aria-label="Audio"></button>` +
+  `<input type="range" class="yt-vol" data-yt-volume min="0" max="100" value="100" aria-label="Volume" />` +
+  `<button type="button" class="yt-btn yt-btn-txt" data-yt-ab aria-label="Ripeti un tratto A-B" title="Ripeti un tratto: tocca per segnare A, poi B">A–B</button>` +
+  (caps.length ? `<button type="button" class="yt-btn yt-btn-txt" data-yt-caps-btn aria-label="Capitoli">☰</button>` : "") +
+  `<button type="button" class="yt-btn yt-btn-loop" data-yt-loop aria-label="Ripeti"></button>` +
+  `<button type="button" class="yt-btn yt-btn-fs" data-yt-fs aria-label="Schermo intero"></button></span>`;
+};
+const ytPlayer = (id, cls, extra, capitoli) => {
+  const caps = ytCapitoliOf({ capitoli });
+  const attr = caps.length
+    ? ` data-yt-cap="${escapeHtml(JSON.stringify(caps))}"` : "";
+  return extra
+    ? `<span class="yt-wrap ${cls || ""}" data-yt-id="${escapeHtml(id)}"${attr} tabindex="0">${ytIframeHtml(id, caps)}</span>`
+    : `<span class="yt-wrap ${cls || ""}" data-yt-id="${escapeHtml(id)}"${attr} tabindex="0">${ytFacadeHtml(id)}</span>`;
+};
+const ytCapsOfWrap = (wrap) => {
+  try { return ytCapitoliOf({ capitoli: JSON.parse(wrap?.dataset.ytCap || "[]") }); }
+  catch (_) { return []; }
+};
+function ytFacadeHtml(id) {
+  const resume = ytResumeAt(id);
+  return `<button type="button" class="yt-facade" data-yt-play="${escapeHtml(id)}" aria-label="Riproduci video"><img src="${escapeHtml(ytThumb(id))}" alt="" loading="lazy" decoding="async" /><span class="yt-play" aria-hidden="true"></span>${resume
+    ? `<span class="yt-resume">Riprendi da ${ytFmt(resume)}</span>` : ""}</button>`;
 }
-/* Anche gli iframe gia' in pagina (hero autoplay) devono fare
-   l'handshake, altrimenti niente evento di fine video. */
-document.addEventListener("load", (e) => {
-  const f = e.target;
-  if (!(f instanceof HTMLIFrameElement) || !f.closest(".yt-wrap")) return;
+function ytHandshake(frame) {
   try {
-    f.contentWindow.postMessage(JSON.stringify({ event: "listening" }),
-      "https://www.youtube-nocookie.com");
-    f.contentWindow.postMessage(JSON.stringify(
+    frame.contentWindow.postMessage(JSON.stringify(
+      { event: "listening" }), "https://www.youtube-nocookie.com");
+    frame.contentWindow.postMessage(JSON.stringify(
       { event: "command", func: "addEventListener",
         args: ["onStateChange"] }), "https://www.youtube-nocookie.com");
   } catch (_) {}
+}
+function ytActivate(wrap, id) {
+  wrap.dataset.ytId = id;
+  wrap.innerHTML = ytIframeHtml(id, ytCapsOfWrap(wrap));
+  const frame = wrap.querySelector("iframe");
+  frame?.addEventListener("load", () => ytHandshake(frame));
+  ytShowBar(wrap);
+}
+function ytShowBar(wrap) {
+  if (!wrap) return;
+  wrap.classList.remove("yt-hide-bar");
+  clearTimeout(wrap._ytBarTimer);
+  wrap._ytBarTimer = setTimeout(() => {
+    if (wrap.dataset.ytState === "1") wrap.classList.add("yt-hide-bar");
+  }, 2600);
+}
+function ytToggle(wrap) {
+  const playing = wrap?.dataset.ytState === "1";
+  ytCmd(wrap, playing ? "pauseVideo" : "playVideo");
+  if (wrap) wrap.dataset.ytState = playing ? "2" : "1";
+  wrap?.classList.toggle("yt-paused", playing);
+  ytShowBar(wrap);
+}
+function ytFlash(wrap, text, right) {
+  const flash = wrap?.querySelector(".yt-seek-flash");
+  if (!flash) return;
+  flash.textContent = text;
+  flash.classList.toggle("yt-flash-r", Boolean(right));
+  flash.classList.remove("yt-flash-on");
+  void flash.offsetWidth;
+  flash.classList.add("yt-flash-on");
+}
+function ytSeekBy(wrap, delta) {
+  const cur = Number(wrap?.dataset.ytCur || 0);
+  const dur = Number(wrap?.dataset.ytDur || 0);
+  const to = Math.max(0, dur ? Math.min(dur, cur + delta) : cur + delta);
+  ytCmd(wrap, "seekTo", [to, true]);
+  ytCmd(wrap, "playVideo");
+  if (wrap) { wrap.dataset.ytCur = String(to); wrap.dataset.ytState = "1";
+    wrap.classList.remove("yt-paused"); }
+  ytFlash(wrap, delta > 0 ? "+10s" : "−10s", delta > 0);
+  ytShowBar(wrap);
+}
+document.addEventListener("load", (e) => {
+  const f = e.target;
+  if (f instanceof HTMLIFrameElement && f.closest(".yt-wrap")) ytHandshake(f);
 }, true);
 document.addEventListener("click", (e) => {
+  const wrapOf = (el) => el.closest(".yt-wrap");
+  const fs = e.target.closest?.("[data-yt-fs]");
+  if (fs) {
+    const wrap = wrapOf(fs);
+    if (document.fullscreenElement) document.exitFullscreen?.();
+    else wrap?.requestFullscreen?.().catch(() => {});
+    ytShowBar(wrap);
+    return;
+  }
+  const rate = e.target.closest?.("[data-yt-rate]");
+  if (rate) {
+    const wrap = wrapOf(rate);
+    const cur = Number(wrap?.dataset.ytRate || 1);
+    const next = YT_RATES[(YT_RATES.indexOf(cur) + 1) % YT_RATES.length];
+    if (wrap) wrap.dataset.ytRate = String(next);
+    rate.textContent = ytRateLabel(next);
+    ytCmd(wrap, "setPlaybackRate", [next]);
+    ytShowBar(wrap);
+    return;
+  }
+  const mute = e.target.closest?.("[data-yt-mute]");
+  if (mute) {
+    const wrap = wrapOf(mute);
+    const muted = wrap?.dataset.ytMuted === "1";
+    ytCmd(wrap, muted ? "unMute" : "mute");
+    if (wrap) wrap.dataset.ytMuted = muted ? "0" : "1";
+    mute.classList.toggle("yt-muted", !muted);
+    ytShowBar(wrap);
+    return;
+  }
+  const loop = e.target.closest?.("[data-yt-loop]");
+  if (loop) {
+    const wrap = wrapOf(loop);
+    const on = wrap?.dataset.ytLoop === "1";
+    if (wrap) wrap.dataset.ytLoop = on ? "0" : "1";
+    loop.classList.toggle("yt-on", !on);
+    ytShowBar(wrap);
+    return;
+  }
+  const miniBack = e.target.closest?.("[data-yt-mini-back]");
+  if (miniBack) { ytMiniOff(wrapOf(miniBack), true); return; }
+  const miniClose = e.target.closest?.("[data-yt-mini-close]");
+  if (miniClose) {
+    const wrap = wrapOf(miniClose);
+    ytCmd(wrap, "pauseVideo");
+    if (wrap) { wrap.dataset.ytState = "2"; wrap.classList.add("yt-paused"); }
+    ytMiniOff(wrap, false);
+    return;
+  }
+  const ab = e.target.closest?.("[data-yt-ab]");
+  if (ab) {
+    const wrap = wrapOf(ab);
+    const cur = Number(wrap?.dataset.ytCur || 0);
+    const a = wrap?.dataset.ytAbA, b = wrap?.dataset.ytAbB;
+    if (a == null) {
+      wrap.dataset.ytAbA = String(cur); delete wrap.dataset.ytAbB;
+      ab.textContent = "A " + ytFmt(cur); ab.classList.add("yt-on");
+      ytFlash(wrap, "A " + ytFmt(cur));
+    } else if (b == null) {
+      if (cur > Number(a) + 0.5) {
+        wrap.dataset.ytAbB = String(cur);
+        ab.textContent = "A–B ↻"; ytFlash(wrap, "A–B ↻");
+      } else { /* B prima di A: ricomincia da qui */
+        wrap.dataset.ytAbA = String(cur);
+        ab.textContent = "A " + ytFmt(cur); ytFlash(wrap, "A " + ytFmt(cur));
+      }
+    } else {
+      delete wrap.dataset.ytAbA; delete wrap.dataset.ytAbB;
+      ab.textContent = "A–B"; ab.classList.remove("yt-on");
+      ytFlash(wrap, "A–B off");
+    }
+    ytShowBar(wrap);
+    return;
+  }
+  const capsBtn = e.target.closest?.("[data-yt-caps-btn]");
+  if (capsBtn) {
+    wrapOf(capsBtn)?.querySelector("[data-yt-caps]")?.classList.toggle("hidden");
+    ytShowBar(wrapOf(capsBtn));
+    return;
+  }
+  const chapter = e.target.closest?.("[data-yt-chapter]");
+  if (chapter) {
+    const wrap = wrapOf(chapter);
+    ytCmd(wrap, "seekTo", [Number(chapter.dataset.ytChapter), true]);
+    ytCmd(wrap, "playVideo");
+    if (wrap) { wrap.dataset.ytState = "1"; wrap.classList.remove("yt-paused"); }
+    wrap?.querySelector("[data-yt-caps]")?.classList.add("hidden");
+    ytShowBar(wrap);
+    return;
+  }
+  const timeBtn = e.target.closest?.("[data-yt-time]");
+  if (timeBtn) {
+    const wrap = wrapOf(timeBtn);
+    if (wrap) wrap.dataset.ytRemain = wrap.dataset.ytRemain === "1" ? "0" : "1";
+    ytPaintTime(wrap);
+    return;
+  }
+  if (e.target.closest?.("[data-yt-track]")) return; /* scrub: pointer events */
+  const tog = e.target.closest?.("[data-yt-toggle]");
+  if (tog) { ytToggle(wrapOf(tog)); return; }
+  const tap = e.target.closest?.("[data-yt-tap]");
+  if (tap) {
+    const wrap = wrapOf(tap);
+    if (Date.now() < Number(wrap?._ytSuppressClick || 0)) return;
+    if (wrap?.classList.contains("yt-mini")) { ytMiniOff(wrap, true); return; }
+    const now = Date.now();
+    const last = Number(wrap?.dataset.ytTapAt || 0);
+    if (wrap) wrap.dataset.ytTapAt = String(now);
+    if (now - last < 320) { /* doppio tocco: salta */
+      clearTimeout(wrap?._ytTapTimer);
+      const r = tap.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width;
+      if (x < 0.38) ytSeekBy(wrap, -10);
+      else if (x > 0.62) ytSeekBy(wrap, 10);
+      else ytToggle(wrap);
+    } else {
+      wrap._ytTapTimer = setTimeout(() => {
+        if (wrap?.classList.contains("yt-hide-bar")) ytShowBar(wrap);
+        else ytToggle(wrap);
+      }, 330);
+    }
+    return;
+  }
   const btn = e.target.closest?.("[data-yt-play]");
   if (!btn) return;
-  const wrap = btn.closest(".yt-wrap");
+  const wrap = wrapOf(btn);
   if (wrap) ytActivate(wrap, btn.dataset.ytPlay);
 });
-/* Fine video: torna la copertina, cosi' niente schermata finale con
-   suggerimenti/canale. Pausa: resta il player, lo shield superiore
-   copre titolo e canale. */
+/* Volume: slider nostro (setVolume), sincronizza muto. */
+document.addEventListener("input", (e) => {
+  const vol = e.target.closest?.("[data-yt-volume]");
+  if (!vol) return;
+  const wrap = vol.closest(".yt-wrap");
+  const v = Number(vol.value);
+  ytCmd(wrap, "setVolume", [v]);
+  ytCmd(wrap, v === 0 ? "mute" : "unMute");
+  if (wrap) wrap.dataset.ytMuted = v === 0 ? "1" : "0";
+  wrap?.querySelector("[data-yt-mute]")?.classList.toggle("yt-muted", v === 0);
+  ytShowBar(wrap);
+});
+/* Pressione lunga sul video: 2x finche' tieni premuto. */
+document.addEventListener("pointerdown", (e) => {
+  const tap = e.target.closest?.("[data-yt-tap]");
+  if (!tap) return;
+  const wrap = tap.closest(".yt-wrap");
+  if (!wrap || wrap.dataset.ytState !== "1" ||
+      wrap.classList.contains("yt-mini")) return;
+  clearTimeout(wrap._ytHoldTimer);
+  wrap._ytHoldTimer = setTimeout(() => {
+    wrap._ytHolding = true;
+    ytCmd(wrap, "setPlaybackRate", [2]);
+    ytFlash(wrap, "2×", true);
+  }, 450);
+});
+const ytHoldEnd = (e) => {
+  const wrap = e.target.closest?.(".yt-wrap");
+  if (!wrap) return;
+  clearTimeout(wrap._ytHoldTimer);
+  if (wrap._ytHolding) {
+    wrap._ytHolding = false;
+    wrap._ytSuppressClick = Date.now() + 400;
+    ytCmd(wrap, "setPlaybackRate", [Number(wrap.dataset.ytRate || 1)]);
+    ytFlash(wrap, ytRateLabel(Number(wrap.dataset.ytRate || 1)), true);
+  }
+};
+document.addEventListener("pointerup", ytHoldEnd);
+document.addEventListener("pointercancel", ytHoldEnd);
+/* Mini player: stessa wrap in position fixed (spostare l'iframe nel
+   DOM lo ricaricherebbe). Placeholder tiene il posto in pagina. */
+function ytMiniOff(wrap, scrollBack) {
+  if (!wrap?.classList.contains("yt-mini")) return;
+  wrap.classList.remove("yt-mini");
+  wrap._ytPlaceholder?.remove(); wrap._ytPlaceholder = null;
+  wrap.dataset.ytMiniDismissed = "1";
+  if (scrollBack) wrap.scrollIntoView({ behavior: "smooth", block: "center" });
+  ytShowBar(wrap);
+}
+function ytMiniCheck() {
+  document.querySelectorAll(".yt-wrap").forEach((wrap) => {
+    if (!wrap.querySelector("iframe") ||
+        wrap.classList.contains("presentation-item") ||
+        wrap.classList.contains("hero-video-player") ||
+        document.fullscreenElement) return;
+    if (wrap.classList.contains("yt-mini")) return;
+    const r = wrap.getBoundingClientRect();
+    const inView = r.bottom > 60 && r.top < innerHeight - 60;
+    if (inView) { delete wrap.dataset.ytMiniDismissed; return; }
+    if (wrap.dataset.ytState === "1" && !wrap.dataset.ytMiniDismissed &&
+        r.height > 0) {
+      const ph = document.createElement("span");
+      ph.className = "yt-placeholder";
+      ph.style.height = r.height + "px";
+      wrap.before(ph); wrap._ytPlaceholder = ph;
+      wrap.classList.add("yt-mini");
+    }
+  });
+}
+let ytMiniTick = false;
+document.addEventListener("scroll", () => {
+  if (ytMiniTick) return; ytMiniTick = true;
+  requestAnimationFrame(() => { ytMiniTick = false; ytMiniCheck(); });
+}, { passive: true, capture: true });
+function ytPaintTime(wrap) {
+  const time = wrap?.querySelector(".yt-time");
+  const cur = Number(wrap?.dataset.ytCur || 0);
+  const dur = Number(wrap?.dataset.ytDur || 0);
+  if (time && dur) time.textContent = wrap.dataset.ytRemain === "1"
+    ? "-" + ytFmt(dur - cur) : ytFmt(cur) + " / " + ytFmt(dur);
+}
+/* Scrub sulla barra: trascina, anteprima tempo, rilascia = salta. */
+document.addEventListener("pointerdown", (e) => {
+  const track = e.target.closest?.("[data-yt-track]");
+  if (!track) return;
+  const wrap = track.closest(".yt-wrap");
+  const dur = Number(wrap?.dataset.ytDur || 0);
+  if (!wrap || !dur) return;
+  e.preventDefault();
+  track.setPointerCapture?.(e.pointerId);
+  const bubble = track.querySelector(".yt-bubble");
+  const fill = track.querySelector(".yt-fill");
+  const ratioAt = (x) => {
+    const r = track.getBoundingClientRect();
+    return Math.min(1, Math.max(0, (x - r.left) / r.width));
+  };
+  const paint = (x) => {
+    const ratio = ratioAt(x);
+    if (fill) fill.style.width = ratio * 100 + "%";
+    if (bubble) {
+      bubble.textContent = ytFmt(ratio * dur);
+      bubble.style.left = ratio * 100 + "%";
+    }
+    return ratio;
+  };
+  wrap.classList.add("yt-scrubbing");
+  paint(e.clientX);
+  const move = (ev) => paint(ev.clientX);
+  const up = (ev) => {
+    track.removeEventListener("pointermove", move);
+    track.removeEventListener("pointerup", up);
+    track.removeEventListener("pointercancel", up);
+    wrap.classList.remove("yt-scrubbing");
+    ytCmd(wrap, "seekTo", [ratioAt(ev.clientX) * dur, true]);
+    ytCmd(wrap, "playVideo");
+    wrap.dataset.ytState = "1";
+    wrap.classList.remove("yt-paused");
+    ytShowBar(wrap);
+  };
+  track.addEventListener("pointermove", move);
+  track.addEventListener("pointerup", up);
+  track.addEventListener("pointercancel", up);
+});
+document.addEventListener("keydown", (e) => {
+  const wrap = e.target.closest?.(".yt-wrap");
+  if (!wrap || !wrap.querySelector("iframe")) return;
+  const k = e.key.toLowerCase();
+  if (k === " " || k === "k") { e.preventDefault(); ytToggle(wrap); }
+  else if (k === "arrowleft") { e.preventDefault(); ytSeekBy(wrap, -10); }
+  else if (k === "arrowright") { e.preventDefault(); ytSeekBy(wrap, 10); }
+  else if (k === "m") wrap.querySelector("[data-yt-mute]")?.click();
+  else if (k === "f") wrap.querySelector("[data-yt-fs]")?.click();
+  else if (k === "," || k === ".") { /* fotogramma avanti/indietro */
+    e.preventDefault();
+    ytCmd(wrap, "pauseVideo");
+    const to = Math.max(0, Number(wrap.dataset.ytCur || 0) +
+      (k === "." ? 1 / 30 : -1 / 30));
+    ytCmd(wrap, "seekTo", [to, true]);
+    wrap.dataset.ytCur = String(to);
+  }
+  else if (k === "arrowup" || k === "arrowdown") {
+    e.preventDefault();
+    const vol = wrap.querySelector("[data-yt-volume]");
+    if (vol) { vol.value = String(Math.min(100, Math.max(0,
+      Number(vol.value) + (k === "arrowup" ? 10 : -10))));
+      vol.dispatchEvent(new Event("input", { bubbles: true })); }
+  }
+});
 window.addEventListener("message", (e) => {
   if (e.origin !== "https://www.youtube-nocookie.com" &&
       e.origin !== "https://www.youtube.com") return;
   let data; try { data = typeof e.data === "string" ? JSON.parse(e.data) : e.data; }
   catch (_) { return; }
-  if (!data || data.event !== "onStateChange") return;
-  const state_ = data.info ?? data.state;
-  if (state_ !== 0) return; /* 0 = ended */
+  if (!data) return;
   document.querySelectorAll(".yt-wrap iframe").forEach((f) => {
     if (f.contentWindow !== e.source) return;
     const wrap = f.closest(".yt-wrap");
-    const id = wrap?.dataset.ytId;
-    if (wrap && id) wrap.innerHTML = ytFacadeHtml(id);
+    if (!wrap) return;
+    if (data.event === "onStateChange") {
+      const st = data.info ?? data.state;
+      wrap.dataset.ytState = String(st);
+      wrap.classList.toggle("yt-paused", st === 2 || st === -1);
+      wrap.classList.toggle("yt-buffering", st === 3);
+      if (st === 1) ytShowBar(wrap);
+      if (st === 0) {
+        if (wrap.dataset.ytLoop === "1") {
+          ytCmd(wrap, "seekTo", [0, true]);
+          ytCmd(wrap, "playVideo");
+        } else { /* fine: torna la copertina, progresso azzerato */
+          const id = wrap.dataset.ytId;
+          if (id) { ytStore.set(id, null); wrap.innerHTML = ytFacadeHtml(id); }
+          ytMiniOff(wrap, false);
+        }
+      }
+    } else if (data.event === "infoDelivery" && data.info) {
+      const { currentTime, duration, videoLoadedFraction } = data.info;
+      if (duration) wrap.dataset.ytDur = String(duration);
+      if (currentTime != null) wrap.dataset.ytCur = String(currentTime);
+      /* A-B: arrivato a B, torna ad A */
+      const abA = wrap.dataset.ytAbA, abB = wrap.dataset.ytAbB;
+      if (abA != null && abB != null && currentTime >= Number(abB))
+        ytCmd(wrap, "seekTo", [Number(abA), true]);
+      /* Salva progresso (ogni ~3s), vicino alla fine azzera */
+      const nowMs = Date.now();
+      if (currentTime > 5 && duration &&
+          nowMs - Number(wrap._ytSavedAt || 0) > 3000) {
+        wrap._ytSavedAt = nowMs;
+        ytStore.set(wrap.dataset.ytId,
+          duration - currentTime < 10 ? null
+            : { t: currentTime, dur: duration });
+      }
+      if (duration) wrap.querySelectorAll(".yt-chap-mark").forEach((mk) => {
+        mk.style.left = Math.min(100,
+          (Number(mk.dataset.t) / duration) * 100) + "%";
+      });
+      const buffered = wrap.querySelector(".yt-buffered");
+      if (buffered && videoLoadedFraction != null)
+        buffered.style.width =
+          Math.min(100, videoLoadedFraction * 100) + "%";
+      if (wrap.classList.contains("yt-scrubbing")) return;
+      const fill = wrap.querySelector(".yt-fill");
+      if (fill && duration) fill.style.width =
+        Math.min(100, (currentTime / duration) * 100) + "%";
+      ytPaintTime(wrap);
+    }
   });
 });
 function normalizeMedia(m) {
   if (!m) return { tipo: "image", src: "" };
   if (typeof m === "string") m = { src: m };
   const yt = youtubeIdOf(m);
-  if (yt) return { ...m, tipo: "video", provider: "youtube", youtubeId: yt,
-    src: ytEmbed(yt), thumb: String(m.thumb || "") || ytThumb(yt) };
+  if (yt) {
+    const capitoli = ytCapitoliOf(m);
+    return { ...m, tipo: "video", provider: "youtube", youtubeId: yt,
+      src: ytEmbed(yt), thumb: String(m.thumb || "") || ytThumb(yt),
+      ...(capitoli.length ? { capitoli } : {}) };
+  }
   const src = String(m.src || m.url || m.href || m.path || "").trim();
   const rawTipo = String(m.tipo || m.type || "").toLowerCase();
   const tipo = rawTipo === "video" || /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(src)
@@ -557,7 +973,7 @@ function canEditTutorial(t) {
 /* Autocontrollo versione: se online c'e una versione piu recente di quella
    caricata (cache vecchia su iPad/telefono), svuota le cache e ricarica
    UNA volta sola (guardia in sessionStorage, niente loop). */
-const APP_VERSION = "20261231g";
+const APP_VERSION = "20261231i";
 /* Niente reload automatico mentre si carica un file o un editor è
    aperto: si perderebbe tutto. Aggiornamento in attesa, applicato
    appena torna la calma. */
@@ -1595,7 +2011,7 @@ function renderChromeButtons() {
   renderInstallBtn();
   const menuItems = [...($("more-menu")?.querySelectorAll("button") || [])]
     .filter((b) => !b.classList.contains("hidden"));
-  const hasSecondary = !!state.user && menuItems.length > 0;
+  const hasSecondary = menuItems.length > 0;
   $("more-btn")?.classList.toggle("hidden", !hasSecondary);
   if (!hasSecondary && moreMenuOpen) setMoreMenu(false);
   const moreBadge = $("more-count");
@@ -1921,7 +2337,7 @@ function mediaHtml(media, alt, cls, eager, full) {
   if (!media.src) return "";
   if (media.tipo === "video") {
     if (isYouTube(media)) {
-      return ytPlayer(media.youtubeId, cls);
+      return ytPlayer(media.youtubeId, cls, null, media.capitoli);
     }
     return `<video src="${escapeHtml(safeUrl(media.src))}" class="${cls || ""}" controls preload="${eager ? "auto" : "metadata"}" playsinline></video>`;
   }
@@ -2204,7 +2620,7 @@ function renderHeroCarousel() {
     slide.dataset.index = i;
     if (clone) { slide.dataset.clone = "1"; slide.setAttribute("aria-hidden", "true"); }
     const media = sl.kind === "placeholder"
-      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261231g" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
+      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261231i" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
       : sl.tipo === "video"
         ? (isYouTube(sl)
           ? `<img class="hero-media" src="${escapeHtml(ytThumb(sl.youtubeId))}" alt="" decoding="async" />`
@@ -6452,6 +6868,7 @@ function openTutorialEditor(id, restoredContent) {
                 <span class="step-media-actions">
                   <button type="button" class="icon-btn icon-btn-sm" data-media-left="${k}" ${k === 0 ? "disabled" : ""} title="Sposta prima" aria-label="Sposta media prima">${iconBtn("chevLeft", "Prima")}</button>
                   <button type="button" class="icon-btn icon-btn-sm" data-media-right="${k}" ${k === normalizeMediaList(step.media).length - 1 ? "disabled" : ""} title="Sposta dopo" aria-label="Sposta media dopo">${iconBtn("chevRight", "Dopo")}</button>
+                  ${isYouTube(m) ? `<button type="button" class="icon-btn icon-btn-sm" data-media-cap="${k}" title="Capitoli del video" aria-label="Capitoli del video">${iconBtn("list", "Capitoli")}</button>` : ""}
                   <button type="button" class="icon-btn icon-btn-sm icon-btn-danger" data-media-del="${k}" title="Togli dalla fase" aria-label="Togli media dalla fase">${iconBtn("trash", "Togli")}</button>
                 </span>
               </span>`).join("")}</span>`
@@ -6516,6 +6933,24 @@ function openTutorialEditor(id, restoredContent) {
         [step.media[k], step.media[j]] = [step.media[j], step.media[k]];
         renderSteps();
       };
+      row.querySelectorAll("[data-media-cap]").forEach((btn) => {
+        btn.onclick = () => {
+          step.media = normalizeMediaList(step.media);
+          const m = step.media[Number(btn.dataset.mediaCap)];
+          if (!m) return;
+          const cur = ytCapitoliOf(m)
+            .map((c) => ytFmt(c.t) + " " + c.titolo).join("\n");
+          const text = prompt(
+            "Capitoli, uno per riga: minuto:secondi Titolo\n" +
+            "Esempio: 0:30 Preparazione\nVuoto = nessun capitolo.", cur);
+          if (text == null) return;
+          const caps = ytParseCapitoli(text);
+          if (caps.length) m.capitoli = caps; else delete m.capitoli;
+          renderSteps();
+          toast(caps.length ? caps.length + " capitoli salvati."
+            : "Capitoli tolti.");
+        };
+      });
       row.querySelectorAll("[data-media-left]").forEach((btn) => {
         btn.onclick = () => moveMedia(Number(btn.dataset.mediaLeft), -1);
       });
@@ -8728,5 +9163,6 @@ function renderStudioBackup(body) {
     };
   }
 }
+
 
 document.addEventListener("DOMContentLoaded", init);

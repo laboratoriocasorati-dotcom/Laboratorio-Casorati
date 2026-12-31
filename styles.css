@@ -1406,19 +1406,24 @@ body.presentation-open{overflow:hidden}
 .yt-play::after{content:"";position:absolute;top:50%;left:54%;
   transform:translate(-50%,-50%);border-style:solid;
   border-width:11px 0 11px 18px;border-color:transparent transparent transparent #fff}
-.yt-shield{position:absolute;z-index:1;pointer-events:none;
-  transition:opacity .4s}
+.yt-shield{position:absolute;z-index:1;pointer-events:none;opacity:0;transition:opacity .25s}
+/* Scudi solo in pausa: in riproduzione YouTube nasconde già
+   titolo e logo, la schermata resta pulita. */
+.yt-wrap[data-yt-state="2"] .yt-shield,
+.yt-wrap:not([data-yt-state]) .yt-shield{opacity:1}
 /* In riproduzione il titolo sparisce da solo: via anche lo scudo
    in alto, resta solo quello sul logo in basso a destra. */
 /* Lo scudo in alto resta sempre: il titolo ricompare in pausa. */
 /* Copre titolo/canale con la copertina del video stesso: sembra
    parte dell'immagine. Sfumatura in basso per nascondere il
    disallineamento tra copertina e fotogramma reale. */
-.yt-shield-top{top:0;left:0;right:0;height:clamp(76px,17%,128px);
-  background:linear-gradient(rgba(0,0,0,.92) 62%,transparent)}
+/* Altezze in px fissi: l'interfaccia YouTube è in px su ogni
+   dispositivo, così lo scudo copre uguale su telefono e desktop. */
+.yt-shield-top{top:0;left:0;right:0;height:72px;
+  background:linear-gradient(rgba(0,0,0,.94) 68%,transparent)}
 /* Copre il logo in basso a destra (resta anche con controls=0). */
-.yt-shield-br{left:0;right:0;bottom:0;height:15%;min-height:54px;
-  background:linear-gradient(transparent,rgba(0,0,0,.88) 68%)}
+.yt-shield-br{left:0;right:0;bottom:0;height:76px;
+  background:linear-gradient(transparent,rgba(0,0,0,.94) 42%)}
 /* Altezza massima: la larghezza si stringe per restare 16/9 */
 .yt-wrap.detail-stage-item{max-height:70svh;width:min(100%,calc(70svh*16/9));margin-inline:auto}
 .yt-wrap.presentation-item{max-height:52svh;width:min(92vw,980px,calc(52svh*16/9))}

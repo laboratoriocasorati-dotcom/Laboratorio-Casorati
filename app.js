@@ -1039,7 +1039,7 @@ function canEditTutorial(t) {
 /* Autocontrollo versione: se online c'e una versione piu recente di quella
    caricata (cache vecchia su iPad/telefono), svuota le cache e ricarica
    UNA volta sola (guardia in sessionStorage, niente loop). */
-const APP_VERSION = "20261231w";
+const APP_VERSION = "20261231x";
 /* Niente reload automatico mentre si carica un file o un editor è
    aperto: si perderebbe tutto. Aggiornamento in attesa, applicato
    appena torna la calma. */
@@ -2762,7 +2762,7 @@ function renderHeroCarousel() {
     slide.dataset.index = i;
     if (clone) { slide.dataset.clone = "1"; slide.setAttribute("aria-hidden", "true"); }
     const media = sl.kind === "placeholder"
-      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261231w" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
+      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261231x" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
       : sl.tipo === "video"
         ? (isYouTube(sl)
           ? `<img class="hero-media" src="${escapeHtml(ytThumb(sl.youtubeId))}" alt="" decoding="async" />`
@@ -3510,14 +3510,17 @@ function renderDrawer(t, previewContent, resumeFase) {
     drawer.querySelector("[data-stage-zoom]").classList.toggle("hidden", cur.tipo === "video");
     drawer.querySelector("[data-stage-download]").classList.toggle("hidden", isYouTube(cur));
     const img = stageBox.querySelector("img");
-    if (img) img.onclick = () => openLightbox(cur.src, (c.titolo || "") + " · " + cur.label, imageGroup);
+    /* La copertina è solo una copertina: non si clicca. */
+    if (img && cur.label !== "Copertina")
+      img.onclick = () => openLightbox(cur.src, (c.titolo || "") + " · " + cur.label, imageGroup);
+    else if (img) img.style.cursor = "default";
     thumbsBox.querySelectorAll("[data-thumb]").forEach((b, k) =>
       b.classList.toggle("active", k === stageIndex));
     const activeFase = fase !== undefined ? fase : cur.fase;
     stepBoxes.forEach((b, k) => b.classList.toggle("step-active", k === activeFase));
     if (activeFase >= 0 && !previewContent) recordRecent(t, activeFase);
   }
-  thumbsBox.innerHTML = stageMedia.map((mm, k) => `
+  thumbsBox.innerHTML = stageMedia.map((mm, k) => mm.label === "Copertina" ? "" : `
     <button type="button" class="detail-thumb" data-thumb="${k}" title="${escapeHtml(mm.label)}"
       aria-label="Mostra ${escapeHtml(mm.label)}">
       ${mm.tipo === "video"

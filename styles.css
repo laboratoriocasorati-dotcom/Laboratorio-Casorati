@@ -1410,7 +1410,10 @@ body.presentation-open{overflow:hidden}
 /* Scudi solo con la barra visibile o in pausa; barra nascosta,
    niente scudi, schermata pulita. */
 .yt-wrap:not(.yt-hide-bar) .yt-shield,
-.yt-wrap[data-yt-state="2"] .yt-shield{opacity:1}
+.yt-wrap[data-yt-state="2"] .yt-shield,
+.yt-wrap[data-yt-state="0"] .yt-shield,
+.yt-wrap[data-yt-state="3"] .yt-shield,
+.yt-wrap[data-yt-state="-1"] .yt-shield{opacity:1}
 /* In riproduzione il titolo sparisce da solo: via anche lo scudo
    in alto, resta solo quello sul logo in basso a destra. */
 /* Lo scudo in alto resta sempre: il titolo ricompare in pausa. */
@@ -1419,8 +1422,7 @@ body.presentation-open{overflow:hidden}
    disallineamento tra copertina e fotogramma reale. */
 /* Altezze in px fissi: l'interfaccia YouTube è in px su ogni
    dispositivo, così lo scudo copre uguale su telefono e desktop. */
-.yt-shield-top{top:0;left:0;right:0;height:72px;
-  background:linear-gradient(rgba(0,0,0,.94) 68%,transparent)}
+.yt-shield-top{display:none}
 /* Copre il logo in basso a destra (resta anche con controls=0). */
 .yt-shield-br{left:0;right:0;bottom:0;height:76px;
   background:linear-gradient(transparent,rgba(0,0,0,.94) 42%)}

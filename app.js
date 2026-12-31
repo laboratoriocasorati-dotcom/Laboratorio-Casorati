@@ -418,6 +418,15 @@ function ytShowBar(wrap) {
   }, 2600);
 }
 function ytToggle(wrap) {
+  if (wrap?.dataset.ytEnded === "1") {
+    delete wrap.dataset.ytEnded;
+    ytCmd(wrap, "seekTo", [0, true]);
+    ytCmd(wrap, "playVideo");
+    wrap.dataset.ytState = "1";
+    wrap.classList.remove("yt-paused");
+    ytShowBar(wrap);
+    return;
+  }
   const playing = wrap?.dataset.ytState === "1";
   ytCmd(wrap, playing ? "pauseVideo" : "playVideo");
   if (wrap) wrap.dataset.ytState = playing ? "2" : "1";
@@ -792,10 +801,15 @@ window.addEventListener("message", (e) => {
         if (wrap.dataset.ytLoop === "1") {
           ytCmd(wrap, "seekTo", [0, true]);
           ytCmd(wrap, "playVideo");
-        } else { /* fine: torna la copertina, progresso azzerato */
+        } else { /* fine: resta il lettore, pronto a ripartire senza riaprire */
           const id = wrap.dataset.ytId;
-          if (id) { ytStore.set(id, null); wrap.innerHTML = ytFacadeHtml(id); }
-          ytMiniOff(wrap, false);
+          if (id) ytStore.set(id, null);
+          const dur = Number(wrap.dataset.ytDur || 0);
+          if (dur > 1) ytCmd(wrap, "seekTo", [dur - 0.2, true]);
+          ytCmd(wrap, "pauseVideo");
+          wrap.dataset.ytEnded = "1";
+          wrap.classList.add("yt-paused");
+          ytShowBar(wrap);
         }
       }
     } else if (data.event === "infoDelivery" && data.info) {
@@ -1025,7 +1039,7 @@ function canEditTutorial(t) {
 /* Autocontrollo versione: se online c'e una versione piu recente di quella
    caricata (cache vecchia su iPad/telefono), svuota le cache e ricarica
    UNA volta sola (guardia in sessionStorage, niente loop). */
-const APP_VERSION = "20261231t";
+const APP_VERSION = "20261231u";
 /* Niente reload automatico mentre si carica un file o un editor è
    aperto: si perderebbe tutto. Aggiornamento in attesa, applicato
    appena torna la calma. */
@@ -2748,7 +2762,7 @@ function renderHeroCarousel() {
     slide.dataset.index = i;
     if (clone) { slide.dataset.clone = "1"; slide.setAttribute("aria-hidden", "true"); }
     const media = sl.kind === "placeholder"
-      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261231t" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
+      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261231u" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
       : sl.tipo === "video"
         ? (isYouTube(sl)
           ? `<img class="hero-media" src="${escapeHtml(ytThumb(sl.youtubeId))}" alt="" decoding="async" />`

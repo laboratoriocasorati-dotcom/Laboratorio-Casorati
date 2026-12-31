@@ -369,8 +369,8 @@ const ytIframeHtml = (id, capitoli) => {
     `<span class="yt-chap-mark" data-t="${c.t}" title="${escapeHtml(c.titolo)}"></span>`).join("")}<span class="yt-bubble">0:00</span></span>` +
   `<button type="button" class="yt-time" data-yt-time title="Tempo trascorso / restante">0:00</button>` +
   `<button type="button" class="yt-btn yt-btn-txt" data-yt-rate aria-label="Velocità">1×</button>` +
-  `<button type="button" class="yt-btn yt-btn-mute" data-yt-mute aria-label="Audio"></button>` +
-  `<input type="range" class="yt-vol" data-yt-volume min="0" max="100" value="100" aria-label="Volume" />` +
+  `<button type="button" class="yt-btn yt-btn-mute" data-yt-mute aria-label="Audio">${icon("volume")}</button>` +
+  `<span class="yt-vol" data-yt-volume role="slider" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span class="yt-vol-fill"></span><span class="yt-vol-knob"></span></span>` +
   `<button type="button" class="yt-btn yt-btn-txt" data-yt-ab aria-label="Ripeti un tratto A-B" title="Ripeti un tratto: tocca per segnare A, poi B">A–B</button>` +
   (caps.length ? `<button type="button" class="yt-btn yt-btn-txt" data-yt-caps-btn aria-label="Capitoli">☰</button>` : "") +
   `<button type="button" class="yt-btn yt-btn-loop" data-yt-loop aria-label="Ripeti"></button>` +
@@ -597,17 +597,34 @@ document.addEventListener("pointerup", (e) => {
   const wrap = e.target.closest?.(".yt-bar")?.closest(".yt-wrap");
   if (wrap) ytShowBar(wrap);
 });
-/* Volume: slider nostro (setVolume), sincronizza muto. */
-document.addEventListener("input", (e) => {
-  const vol = e.target.closest?.("[data-yt-volume]");
-  if (!vol) return;
-  const wrap = vol.closest(".yt-wrap");
-  const v = Number(vol.value);
+/* Volume: slider nostro (setVolume), sincronizza muto. Barra custom:
+   il range nativo iOS non arriva mai visivamente a fine corsa. */
+function ytSetVolume(wrap, v) {
+  v = Math.min(100, Math.max(0, Math.round(v)));
+  if (!wrap) return;
+  wrap.dataset.ytVol = String(v);
+  const vol = wrap.querySelector("[data-yt-volume]");
+  if (vol) { vol.style.setProperty("--vol", v + "%");
+    vol.setAttribute("aria-valuenow", String(v)); }
   ytCmd(wrap, "setVolume", [v]);
   ytCmd(wrap, v === 0 ? "mute" : "unMute");
-  if (wrap) wrap.dataset.ytMuted = v === 0 ? "1" : "0";
-  wrap?.querySelector("[data-yt-mute]")?.classList.toggle("yt-muted", v === 0);
+  wrap.dataset.ytMuted = v === 0 ? "1" : "0";
+  wrap.querySelector("[data-yt-mute]")?.classList.toggle("yt-muted", v === 0);
   ytShowBar(wrap);
+}
+document.addEventListener("pointerdown", (e) => {
+  const vol = e.target.closest?.("[data-yt-volume]");
+  if (!vol) return;
+  e.preventDefault();
+  const wrap = vol.closest(".yt-wrap");
+  const set = (ev) => { const r = vol.getBoundingClientRect();
+    ytSetVolume(wrap, (ev.clientX - r.left) / r.width * 100); };
+  set(e);
+  const move = (ev) => set(ev);
+  const up = () => { document.removeEventListener("pointermove", move);
+    document.removeEventListener("pointerup", up); };
+  document.addEventListener("pointermove", move);
+  document.addEventListener("pointerup", up);
 });
 /* Pressione lunga sul video: 2x finche' tieni premuto. */
 document.addEventListener("pointerdown", (e) => {
@@ -745,10 +762,8 @@ document.addEventListener("keydown", (e) => {
   }
   else if (k === "arrowup" || k === "arrowdown") {
     e.preventDefault();
-    const vol = wrap.querySelector("[data-yt-volume]");
-    if (vol) { vol.value = String(Math.min(100, Math.max(0,
-      Number(vol.value) + (k === "arrowup" ? 10 : -10))));
-      vol.dispatchEvent(new Event("input", { bubbles: true })); }
+    ytSetVolume(wrap, Number(wrap.dataset.ytVol ?? 100) +
+      (k === "arrowup" ? 10 : -10));
   }
 });
 window.addEventListener("message", (e) => {
@@ -1004,7 +1019,7 @@ function canEditTutorial(t) {
 /* Autocontrollo versione: se online c'e una versione piu recente di quella
    caricata (cache vecchia su iPad/telefono), svuota le cache e ricarica
    UNA volta sola (guardia in sessionStorage, niente loop). */
-const APP_VERSION = "20261231n";
+const APP_VERSION = "20261231o";
 /* Niente reload automatico mentre si carica un file o un editor è
    aperto: si perderebbe tutto. Aggiornamento in attesa, applicato
    appena torna la calma. */
@@ -1200,6 +1215,11 @@ async function init() {
     state.pageId = activeConfig().pagine[0]?.id;
   }
   renderAll();
+  /* Ingresso sempre in home: un vecchio #opera= rimasto nell'URL
+     (app chiusa mentre si guardava un'opera) non deve riaprirla.
+     #esposizione= resta: e' il QR/link della mostra. */
+  if (/^#opera=/.test(location.hash))
+    history.replaceState(null, "", location.pathname + location.search);
   routeFromHash();
   window.addEventListener("hashchange", routeFromHash);
   window.addEventListener("popstate", routeFromHash);
@@ -2710,7 +2730,7 @@ function renderHeroCarousel() {
     slide.dataset.index = i;
     if (clone) { slide.dataset.clone = "1"; slide.setAttribute("aria-hidden", "true"); }
     const media = sl.kind === "placeholder"
-      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261231n" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
+      ? `<img class="hero-placeholder-logo" src="logo-casorati.svg?v=20261231o" width="420" height="294" alt="" aria-hidden="true" onerror="this.outerHTML='<span class=&quot;hero-placeholder-logo logo-fallback logo-fallback-hero&quot; aria-hidden=&quot;true&quot;>FC</span>'" />`
       : sl.tipo === "video"
         ? (isYouTube(sl)
           ? `<img class="hero-media" src="${escapeHtml(ytThumb(sl.youtubeId))}" alt="" decoding="async" />`
@@ -3268,6 +3288,7 @@ function renderBlockContent(sec, blk) {
 function openDrawer(id, fromRoute, resumeFase) {
   const t = state.tutorials.find((x) => x.id === id);
   if (!t) return;
+  if (!state.drawerId) state.listScrollY = window.scrollY;
   state.drawerId = id;
   /* Link condivisibile per opera: #opera=<id>. pushState = il tasto
      Indietro del browser torna alla lista, non esce dal sito. */
@@ -3299,6 +3320,8 @@ function closeDrawer(fromRoute) {
   $("detail-drawer").classList.add("hidden");
   $("drawer-backdrop").classList.add("hidden");
   document.body.classList.remove("drawer-open");
+  if (state.listScrollY != null)
+    requestAnimationFrame(() => window.scrollTo(0, state.listScrollY));
 }
 function operaUrl(id) {
   return location.href.split("#")[0] + "#opera=" + encodeURIComponent(id);

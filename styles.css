@@ -1402,7 +1402,11 @@ body.presentation-open{overflow:hidden}
 .yt-play::after{content:"";position:absolute;top:50%;left:54%;
   transform:translate(-50%,-50%);border-style:solid;
   border-width:11px 0 11px 18px;border-color:transparent transparent transparent #fff}
-.yt-shield{position:absolute;z-index:1;pointer-events:none}
+.yt-shield{position:absolute;z-index:1;pointer-events:none;
+  transition:opacity .4s}
+/* In riproduzione il titolo sparisce da solo: via anche lo scudo
+   in alto, resta solo quello sul logo in basso a destra. */
+.yt-wrap.yt-hide-bar .yt-shield-top{opacity:0}
 /* Copre titolo/canale con la copertina del video stesso: sembra
    parte dell'immagine. Sfumatura in basso per nascondere il
    disallineamento tra copertina e fotogramma reale. */

@@ -3424,6 +3424,17 @@ function renderDrawer(t, previewContent, resumeFase) {
       input.scrollIntoView({ behavior: "smooth", block: "center" });
       setTimeout(() => input.focus(), 350);
     };
+    /* Video di una fase: si guarda sul palco grande a sinistra,
+       non nel riquadro piccolo della fase. */
+    box.querySelectorAll("[data-yt-play]").forEach((b) =>
+      b.addEventListener("click", (e) => {
+        e.stopPropagation(); e.preventDefault();
+        const m = s.media.find((x) => youtubeIdOf(x) === b.dataset.ytPlay);
+        const idx = m ? stageMedia.findIndex((x) =>
+          x.src === m.src && x.tipo === m.tipo) : -1;
+        if (idx >= 0) { selectStage(idx, i);
+          stageBox.scrollIntoView({ behavior: "smooth", block: "nearest" }); }
+      }, true));
     box.onclick = (e) => {
       if (e.target.closest("button,input,label,a,video")) return;
       const first = s.media[0];
